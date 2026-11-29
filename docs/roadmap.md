@@ -55,8 +55,10 @@ These would make the project a failure even if it technically worked:
   samples, the RL and reasoning stages have no foundation.
 - **Losing the ablation capability.** If adding stages makes single-variable
   experiments harder to run, the project has traded away its strongest asset.
-- **Divergent copies of the training code.** The current state is worse than
-  two copies: there are three, at different model sizes (see Constraints).
+- **Divergent copies of the training harness.** Device/AMP/DDP/checkpoint logic
+  must live in one place; model architecture may vary per post. The current
+  state is worse than two copies: there are three, at different model sizes
+  (see Constraints).
 - **Unverifiable claims.** Every stage's result must be a number, reproducible
   from a command.
 - **Architecture churn.** Changing the model to make it more interesting is a
