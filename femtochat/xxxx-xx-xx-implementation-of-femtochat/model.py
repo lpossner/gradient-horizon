@@ -19,13 +19,10 @@ class GPTConfig:
 
 
 class MultiHeadAttention(nn.Module):
-    causal_mask: Tensor
-
     def __init__(
         self,
         dim_in: int,
         dim_out: int,
-        ctx_len: int,
         dropout: float,
         num_heads: int,
         bias: bool = True,
@@ -42,14 +39,6 @@ class MultiHeadAttention(nn.Module):
         self.W_value = nn.Linear(dim_in, dim_out, bias=bias)
         self.out_proj = nn.Linear(dim_out, dim_out, bias=bias)
         self.dropout = nn.Dropout(dropout)
-
-        # Needed by the explicit return_weights path below, since
-        # scaled_dot_product_attention cannot expose attention weights.
-        self.register_buffer(
-            "causal_mask",
-            torch.triu(torch.ones(ctx_len, ctx_len, dtype=torch.bool), diagonal=1),
-            persistent=False,
-        )
 
     def forward(
         self, x: Tensor, return_weights: bool = False
@@ -75,7 +64,10 @@ class MultiHeadAttention(nn.Module):
             attn_scores = (queries @ keys.transpose(-2, -1)) * (
                 1.0 / math.sqrt(self.head_dim)
             )
-            mask = self.causal_mask[:num_tokens, :num_tokens]
+            mask = torch.triu(
+                torch.ones(num_tokens, num_tokens, dtype=torch.bool, device=x.device),
+                diagonal=1,
+            )
             attn_scores = attn_scores.masked_fill(mask, float("-inf"))
             attn_weights = F.softmax(attn_scores, dim=-1)
             attn_weights = self.dropout(attn_weights)
@@ -88,7 +80,7 @@ class MultiHeadAttention(nn.Module):
 
         # Combine heads, where self.dim_out = self.num_heads * self.head_dim
         out_embeds = out_embeds.reshape(batch_size, num_tokens, self.dim_out)
-        out_embeds = self.out_proj(out_embeds)  # optional projection
+        out_embeds = self.out_proj(out_embeds)
 
         if return_weights:
             return out_embeds, attn_weights
@@ -156,7 +148,6 @@ class TransformerBlock(nn.Module):
         self.att = MultiHeadAttention(
             dim_in=config.emb_dim,
             dim_out=config.emb_dim,
-            ctx_len=config.ctx_len,
             num_heads=config.n_heads,
             dropout=config.drop_rate,
             bias=config.bias,
@@ -212,6 +203,10 @@ class GPT(nn.Module):
         self._apply_residual_scale_init(blocks)
 
     def _init_weights(self, module: nn.Module) -> None:
+        # out_head.weight is tok_emb.weight (tied), so it is already initialized
+        # when apply() reaches it; re-drawing would consume RNG for no change.
+        if module is self.out_head:
+            return
         if isinstance(module, (nn.Linear, nn.Embedding)):
             nn.init.normal_(module.weight, mean=0.0, std=self.config.init_std)
             if isinstance(module, nn.Linear) and module.bias is not None:
