@@ -61,8 +61,11 @@ These would make the project a failure even if it technically worked:
   (see Constraints).
 - **Unverifiable claims.** Every stage's result must be a number, reproducible
   from a command.
-- **Architecture churn.** Changing the model to make it more interesting is a
-  failure mode, not progress. See Constraints.
+- **Architecture churn in the trained model.** Changing the model that gets
+  trained, to make it more interesting, is a failure mode, not progress — every
+  such change invalidates the checkpoint and the results measured on it. A post
+  artifact written for reading is not this: it produces no checkpoint and is
+  not a second model in the pipeline. See Constraints.
 
 ## Constraints
 
@@ -88,8 +91,13 @@ layers, trained at 126 tokens/param against the 10.6B corpus, which is the
 over-training ratio a chat model wants. It fits comfortably: ~3.9 GiB of 16 GiB
 per T4.
 
-**The model is not changed** except for the tokenizer additions in Stage 1 and
-the logit softcap noted below.
+**The trained model is not changed** except for the tokenizer additions in
+Stage 1 and the logit softcap noted below. Post artifacts may present a
+different architecture: the implementation post's `model.py` is a
+self-contained classical GPT-2 — bias on, dropout 0.1, unconditional
+residual-scale init — written to be read rather than to produce this
+checkpoint. It is a second implementation, not a second model in the pipeline,
+and the two are not expected to match numerically.
 
 ### Three divergent configs, and which is canonical
 
@@ -404,7 +412,10 @@ the hybrid sequencing.
   `full` (20.9M) are stale.
 - **Structure A with a unified script.** New stages as sibling files; one
   training script for both environments; the Kaggle notebook becomes a wrapper.
-- **Model unchanged** except tokenizer additions and the logit softcap.
+- **The trained model is unchanged** except tokenizer additions and the logit
+  softcap. Post artifacts may present a different architecture — the
+  implementation post's `model.py` is a standalone classical GPT-2 for reading,
+  not the trained checkpoint.
 - **Logit softcap added** — cheap insurance under fp16, and nanochat uses it.
 - **All four special-token pairs ship now**, tool capability deferred. The
   python/output pair ships *reserved and untrained* — inert rows, matching
