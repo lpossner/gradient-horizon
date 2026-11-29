@@ -28,7 +28,7 @@ class MultiHeadAttention(nn.Module):
         ctx_len: int,
         dropout: float,
         num_heads: int,
-        bias: bool = False,
+        bias: bool = True,
     ) -> None:
         super().__init__()
         assert dim_out % num_heads == 0
@@ -43,8 +43,8 @@ class MultiHeadAttention(nn.Module):
         self.out_proj = nn.Linear(dim_out, dim_out, bias=bias)
         self.dropout = nn.Dropout(dropout)
 
-        # Needed by the explicit attention path, which is what
-        # get_attention_weights forces.
+        # Needed by the explicit return_weights path below, since
+        # scaled_dot_product_attention cannot expose attention weights.
         self.register_buffer(
             "causal_mask",
             torch.triu(torch.ones(ctx_len, ctx_len, dtype=torch.bool), diagonal=1),
@@ -146,10 +146,10 @@ class FeedForward(nn.Module):
 class TransformerBlock(nn.Module):
     att: MultiHeadAttention
     ff: FeedForward
-    norm1: nn.Module
-    norm2: nn.Module
-    drop_attn: nn.Module
-    drop_ff: nn.Module
+    norm1: LayerNorm
+    norm2: LayerNorm
+    drop_attn: nn.Dropout
+    drop_ff: nn.Dropout
 
     def __init__(self, config: GPTConfig) -> None:
         super().__init__()
