@@ -186,7 +186,9 @@ OUTPUT_DIR = Path(os.environ.get("FEMTOCHAT_OUTPUT_DIR", SCRIPT_DIR / "output"))
 DATA_DIR = INPUT_DIR / "TinyStories"          # vocab.json, meta.json, train.bin, val.bin
 ```
 
-`prepare` streams `load_dataset("roneneldan/TinyStories", split=..., streaming=True)` for `train` and `validation`, taking at most `max_stories` rows each when given. It builds one `WordTokenizer` from the train texts only — the validation split must not inform the vocabulary — then writes `vocab.json`, `train.bin`, `val.bin` (as `np.uint16`) and `meta.json` holding `{"max_stories": ..., "vocab_size": ...}`.
+`prepare` loads `load_dataset("roneneldan/TinyStories", split=...)` for `train` and `validation` — **not** `streaming=True`. Streaming fetches one row per HTTP request (~0.08 s per story, measured), which would make Task 7's 200k-story run take hours; the non-streaming path downloads the parquet shards once into the HuggingFace cache and then iterates locally. Take at most `max_stories` rows from each split when given. The raw parquet lives in the HuggingFace cache, not in `input/` — only the tokenized bins belong under `femtochat/input/TinyStories/`.
+
+It builds one `WordTokenizer` from the train texts only — the validation split must not inform the vocabulary — then writes `vocab.json`, `train.bin`, `val.bin` (as `np.uint16`) and `meta.json` holding `{"max_stories": ..., "vocab_size": ...}`.
 
 Cache rule (Review Focus 4): on entry, if `meta.json` exists, `max_stories` matches the requested value, and both bins are present, load and return without touching the network. Rebuild when `--rebuild` is passed, when the meta is missing, or when `max_stories` differs. Print which path was taken.
 
