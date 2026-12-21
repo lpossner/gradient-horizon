@@ -1,6 +1,12 @@
-"""Render the toy model's loss curve from the TensorBoard event files."""
+"""Render the toy model's loss curve from one run's TensorBoard event files.
 
-import glob
+Usage: make_figures.py [run]
+
+`run` is a run directory under output/tensorboard/ (a bare name like
+run-20261221-152830, or a path). With no argument the newest run is plotted.
+"""
+
+import argparse
 import os
 from pathlib import Path
 
@@ -28,24 +34,39 @@ TB = OUTPUT_DIR / "tensorboard"
 FIGURES_DIR = OUTPUT_DIR / "figures"
 
 
-def latest_event_file() -> str:
-    """The newest run's event file.
+def resolve_run(arg: str | None) -> Path:
+    """The run directory to plot.
 
-    train.py writes every invocation into the same tensorboard/ directory, so
-    the directory accumulates one events file per run. Pointing the
-    EventAccumulator at the directory would merge them into a single stream
-    whose steps repeat and jump backwards, and the plot would retrace itself.
-    Take the newest file instead: the run that was just done.
+    train.py gives every invocation its own run-<timestamp>/ subdirectory, so
+    one directory is exactly one run and pointing the EventAccumulator at it
+    cannot merge two. With no argument, take the newest run.
+
+    Newest is by directory name, not mtime: the name *is* the timestamp, so
+    it still orders correctly after the tree has been copied or restored,
+    whereas every directory created in one batch shares an mtime.
     """
-    files = glob.glob(str(TB / "events.out.tfevents.*"))
-    if not files:
-        raise FileNotFoundError(f"no tensorboard events in {TB}")
-    return max(files, key=os.path.getmtime)
+    if arg is None:
+        # glob (not iterdir) so a missing tensorboard/ is the same clear error
+        # as an empty one rather than a bare "no such file or directory".
+        runs = [path for path in TB.glob("*/") if path.is_dir()]
+        if not runs:
+            raise FileNotFoundError(f"no runs in {TB}")
+        return max(runs, key=lambda path: path.name)
+
+    # A bare run name is relative to tensorboard/; a path that exists is taken
+    # as given, so both `make_figures.py run-20261221-152830` and a full path
+    # work.
+    path = Path(arg)
+    if not path.is_dir():
+        path = TB / path
+    if not path.is_dir():
+        raise FileNotFoundError(f"no such run: {path}")
+    return path
 
 
-def load(path: str) -> dict:
+def load(path: Path) -> dict:
     """Every scalar tag in one run, as step/value lists."""
-    ea = EventAccumulator(path, size_guidance={"scalars": 100000})
+    ea = EventAccumulator(str(path), size_guidance={"scalars": 100000})
     ea.Reload()
     return {
         tag: ([e.step for e in ea.Scalars(tag)], [e.value for e in ea.Scalars(tag)])
@@ -88,9 +109,19 @@ def panel(ax, title, log=False, val=False):
 
 
 def main():
+    parser = argparse.ArgumentParser(
+        description="Render one run's loss curve from its TensorBoard events."
+    )
+    parser.add_argument(
+        "run",
+        nargs="?",
+        help="run directory under output/tensorboard/ (default: the newest)",
+    )
+    args = parser.parse_args()
+
     os.makedirs(FIGURES_DIR, exist_ok=True)
-    src = latest_event_file()
-    data = load(src)
+    run_dir = resolve_run(args.run)
+    data = load(run_dir)
 
     fig, ax = plt.subplots(figsize=(7.5, 4.2), facecolor=SURFACE)
     panel(ax, "Loss")
@@ -112,7 +143,7 @@ def main():
     finish(fig, 2)
     fig.savefig(FIGURES_DIR / "loss.png", dpi=160, facecolor=SURFACE)
     plt.close(fig)
-    print(f"read {Path(src).name}")
+    print(f"read {run_dir.name}")
 
 
 if __name__ == "__main__":

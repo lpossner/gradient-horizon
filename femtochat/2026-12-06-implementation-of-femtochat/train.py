@@ -3,6 +3,7 @@ import json
 import math
 import os
 import random
+import time
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -191,7 +192,13 @@ def train(args: argparse.Namespace) -> None:
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=args.lr, betas=(0.9, 0.95), weight_decay=0.1
     )
-    writer = SummaryWriter(OUTPUT_DIR / "tensorboard")
+    # One directory per run, so a directory means exactly one run and
+    # make_figures.py can point at a specific one. Writing every invocation
+    # into a shared tensorboard/ would merge the runs into a single stream
+    # whose steps repeat and jump backwards.
+    run_dir = OUTPUT_DIR / "tensorboard" / f"run-{time.strftime('%Y%m%d-%H%M%S')}"
+    writer = SummaryWriter(run_dir)
+    print(f"TensorBoard run: {run_dir}")
 
     # Drawn once and reused, so val/loss is comparable from step to step.
     val_x, val_y = get_batch("val", args.batch_size, ctx_len)
