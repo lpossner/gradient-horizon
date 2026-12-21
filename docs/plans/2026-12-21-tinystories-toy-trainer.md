@@ -61,10 +61,11 @@ Change the path to `femtochat/2026-12-06-implementation-of-femtochat/model.py`.
 - [ ] **Step 3: Verify nothing points at the old path**
 
 ```bash
-grep -rn "xxxx-xx-xx-implementation" . | grep -v "^\./\.git/"
+grep -rn "xxxx-xx-xx-implementation" . \
+  | grep -v "^\./\.git/" | grep -v "^\./\.superpowers/"
 ```
 
-Expected: only `docs/specs/2026-12-20-tinystories-toy-trainer-design.md`. That occurrence is the design record and is correct to leave.
+Expected: exactly two hits, both benign — `docs/specs/2026-12-20-tinystories-toy-trainer-design.md` (the design record) and `docs/plans/2026-12-21-tinystories-toy-trainer.md` (this plan, which quotes the old path in this step). Any hit under `femtochat/` or `_plugins/` means a path was missed.
 
 - [ ] **Step 4: Verify the site still builds**
 
@@ -129,13 +130,16 @@ assert all(0 <= i < tok.vocab_size for i in enc), enc
 assert tok.decode(enc) == "the cat <unk> a <unk>", tok.decode(enc)
 assert tok.decode([tok.unk_id]) == UNK_TOKEN
 
-# Focus 2: punctuation spacing survives.
-assert tok.decode(tok.encode("hello, world!")) == "hello, world!"
-assert tok.decode(tok.encode(". hi")) == ". hi"
-
 # Focus 3: a tiny corpus yields a vocabulary shorter than the budget.
 small = WordTokenizer.build(["hi"], vocab_size=512)
 assert small.vocab_size == 2, small.vocab_size
+
+# Focus 2: punctuation spacing survives. Needs its own vocabulary -- the
+# eight-word one above has no punctuation in it, so "hello" and "," would
+# both encode to <unk> and the round-trip would prove nothing.
+punct = WordTokenizer.build(["hello, world! . hi"], vocab_size=64)
+assert punct.decode(punct.encode("hello, world!")) == "hello, world!"
+assert punct.decode(punct.encode(". hi")) == ". hi"
 
 print("ok")
 PY
@@ -165,7 +169,7 @@ git commit -m "Add a word-level tokenizer for the toy model"
 **Interfaces:**
 - Consumes: `WordTokenizer` from Task 2.
 - Produces:
-  - `config_dict` / the toy `GPTConfig` used by Task 4
+  - `SCRIPT_DIR`, `INPUT_DIR`, `OUTPUT_DIR`, `DATA_DIR` — `DATA_DIR` is `INPUT_DIR / "TinyStories"`
   - `prepare(max_stories: int | None = None, rebuild: bool = False) -> WordTokenizer`
   - `load_tokens(split: str) -> np.ndarray` — a `uint16` memmap over `train.bin` / `val.bin`
   - `get_batch(split: str, batch_size: int, ctx_len: int) -> tuple[Tensor, Tensor]`
