@@ -3,7 +3,7 @@
 # Inline a source file from the repo as a highlighted code block, so a post
 # shows the code that lives in femtochat/ instead of a copy that drifts.
 #
-#   {% include_source femtochat/xxxx-xx-xx-implementation-of-femtochat/model.py python %}
+#   {% include_source femtochat/2026-12-06-implementation-of-femtochat/model.py python %}
 #
 # The path is relative to the site root. The language argument is optional and
 # defaults to the file extension.
