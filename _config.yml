@@ -218,6 +218,7 @@ compress_html:
 exclude:
   - "*.gem"
   - "*.gemspec"
+  - CLAUDE.md
   - docs
   - tools
   - femtochat
