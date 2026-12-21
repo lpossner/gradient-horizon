@@ -1,14 +1,19 @@
 import argparse
 import json
+import math
 import os
+import random
 from collections.abc import Iterable
 from pathlib import Path
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from datasets import load_dataset
+from model import GPT, GPTConfig
 from tokenizer import WordTokenizer
 from torch import Tensor
+from torch.utils.tensorboard import SummaryWriter
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 # The corpus is shared by every post and lives beside the post folders, not
@@ -17,6 +22,17 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 INPUT_DIR = Path(os.environ.get("FEMTOCHAT_INPUT_DIR", SCRIPT_DIR.parent / "input"))
 OUTPUT_DIR = Path(os.environ.get("FEMTOCHAT_OUTPUT_DIR", SCRIPT_DIR / "output"))
 DATA_DIR = INPUT_DIR / "TinyStories"  # vocab.json, meta.json, train.bin, val.bin
+
+# This script only ever runs locally, on the M1 (mps) -- or on CPU elsewhere.
+DEVICE = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+
+# Linear warmup for this many steps, then cosine decay to min_lr at --steps.
+WARMUP_STEPS = 100
+
+# TensorBoard every LOG_EVERY steps, a printed line every PRINT_EVERY. The
+# print is the sparser of the two because it is meant to be read, not plotted.
+LOG_EVERY = 25
+PRINT_EVERY = 250
 
 
 def _load_split(split: str, max_stories: int | None):
@@ -90,6 +106,105 @@ def get_batch(split: str, batch_size: int, ctx_len: int) -> tuple[Tensor, Tensor
     return torch.from_numpy(x.astype(np.int64)), torch.from_numpy(y.astype(np.int64))
 
 
+def build_model(vocab_size: int) -> GPT:
+    config = GPTConfig(
+        vocab_size=vocab_size,
+        ctx_len=128,
+        emb_dim=8,
+        n_heads=2,
+        n_layers=4,
+        drop_rate=0.1,
+    )
+    return GPT(config).to(DEVICE)
+
+
+def get_lr(step: int, total: int, base_lr: float, min_lr: float) -> float:
+    # Linear warmup, then cosine decay. Warmup is here because the ablation
+    # post found that starting at the full rate spikes the loss early on.
+    if step < WARMUP_STEPS:
+        return base_lr * (step + 1) / WARMUP_STEPS
+    decay_ratio = (step - WARMUP_STEPS) / max(1, total - WARMUP_STEPS)
+    coeff = 0.5 * (1 + math.cos(math.pi * decay_ratio))
+    return min_lr + coeff * (base_lr - min_lr)
+
+
+def evaluate_loss(model: GPT, x: Tensor, y: Tensor) -> float:
+    # Eval mode turns dropout off and no_grad skips the graph, so the number
+    # depends on the weights and the batch alone.
+    model.eval()
+    with torch.no_grad():
+        logits = model(x)
+        loss = F.cross_entropy(logits.view(-1, logits.size(-1)), y.view(-1))
+    model.train()
+    return loss.item()
+
+
+def train(args: argparse.Namespace) -> None:
+    # Seeded before the model is built, so the init and every batch drawn below
+    # are reproducible.
+    torch.manual_seed(args.seed)
+    np.random.seed(args.seed)
+    random.seed(args.seed)
+
+    # prepare() has already written the vocabulary beside the bins, so this
+    # reads the cache rather than rebuilding anything.
+    tokenizer = WordTokenizer.load(DATA_DIR / "vocab.json")
+    model = build_model(tokenizer.vocab_size)
+    ctx_len = model.config.ctx_len
+    min_lr = args.lr / 10
+
+    optimizer = torch.optim.AdamW(
+        model.parameters(), lr=args.lr, betas=(0.9, 0.95), weight_decay=0.1
+    )
+    writer = SummaryWriter(OUTPUT_DIR / "tensorboard")
+
+    # Drawn once and reused, so val/loss is comparable from step to step.
+    val_x, val_y = get_batch("val", args.batch_size, ctx_len)
+    val_x, val_y = val_x.to(DEVICE), val_y.to(DEVICE)
+
+    print(f"Training on {DEVICE} for {args.steps} steps.")
+    for step in range(args.steps):
+        lr = get_lr(step, args.steps, args.lr, min_lr)
+        for group in optimizer.param_groups:
+            group["lr"] = lr
+
+        x, y = get_batch("train", args.batch_size, ctx_len)
+        x, y = x.to(DEVICE), y.to(DEVICE)
+        logits = model(x)
+        loss = F.cross_entropy(logits.view(-1, logits.size(-1)), y.view(-1))
+
+        optimizer.zero_grad()
+        loss.backward()
+        # clip_grad_norm_ returns the norm it measured, which is the pre-clip
+        # one -- that is the number worth watching for spikes.
+        grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+
+        if step % LOG_EVERY == 0:
+            val_loss = evaluate_loss(model, val_x, val_y)
+            writer.add_scalar("train/loss", loss.item(), step)
+            writer.add_scalar("train/grad_norm", grad_norm.item(), step)
+            writer.add_scalar("val/loss", val_loss, step)
+            if step % PRINT_EVERY == 0:
+                print(
+                    f"step {step:5d} | train loss {loss.item():.4f} "
+                    f"| val loss {val_loss:.4f}"
+                )
+
+    # Throwaway: nothing resumes from this, it is here so the run leaves a
+    # model behind.
+    ckpt_path = OUTPUT_DIR / "ckpt.pt"
+    torch.save(model.state_dict(), ckpt_path)
+
+    final_val_loss = evaluate_loss(model, val_x, val_y)
+    print(
+        f"step {args.steps - 1:5d} | train loss {loss.item():.4f} "
+        f"| val loss {final_val_loss:.4f}"
+    )
+    print(f"Saved checkpoint to {ckpt_path}")
+    writer.close()
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Train a toy GPT on TinyStories.")
     parser.add_argument(
@@ -121,4 +236,4 @@ if __name__ == "__main__":
     prepare(max_stories=args.max_stories, rebuild=args.rebuild)
     if args.prepare_only:
         raise SystemExit(0)
-    # The training loop lands here in the next step.
+    train(args)
