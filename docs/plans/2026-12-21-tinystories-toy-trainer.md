@@ -16,7 +16,7 @@
 - No new dependencies — `datasets`, `torch`, `numpy`, `tensorboard` and `matplotlib` are already in `femtochat/pyproject.toml`.
 - **No tests.** Per `CLAUDE.md`, verification is running the real command. Every task below verifies by running the thing, not by a test suite.
 - `model.py` is **not modified**. It is imported as-is.
-- Scripts resolve `input/` and `output/` from `Path(__file__).resolve().parent`, overridable with `FEMTOCHAT_INPUT_DIR` / `FEMTOCHAT_OUTPUT_DIR`. Never `Path.cwd()`.
+- Scripts resolve their paths from `Path(__file__).resolve().parent` — never `Path.cwd()`, never a bare relative path. The two roots are asymmetric, deliberately: `OUTPUT_DIR = SCRIPT_DIR / "output"` is per-post, because the `sync_kaggle.sh figures` glob is `femtochat/*/output/figures`; `INPUT_DIR = SCRIPT_DIR.parent / "input"` is the shared corpus at `femtochat/input/`, the only one of the two that `.gitignore` covers. Both are overridable with `FEMTOCHAT_INPUT_DIR` / `FEMTOCHAT_OUTPUT_DIR`.
 - Corpus and cached bins live under `femtochat/input/TinyStories/` (gitignored).
 - Figures are generated, never hand-edited: `make_figures.py` → `output/figures/` → `bash tools/sync_kaggle.sh figures` → `assets/img/femtochat/<folder>/`.
 - Toy config, verbatim: `vocab_size` = the tokenizer's, `ctx_len=128`, `emb_dim=8`, `n_heads=2`, `n_layers=4`, `drop_rate=0.1`.
