@@ -283,7 +283,10 @@ The one thing this runner must get right is the corpus root, because Review Focu
 
 ```python
 TRAIN_SCRIPT = Path(__file__).resolve().parent / "train.py"
-REPO_ROOT = Path(__file__).resolve().parents[3]
+# parents[0] is this post's folder, parents[1] is femtochat/, parents[2] is the
+# repo root. parents[3] is a directory ABOVE the repo -- prepare() would mkdir
+# a whole corpus there rather than fail.
+REPO_ROOT = Path(__file__).resolve().parents[2]
 INPUT_ROOT = REPO_ROOT / "femtochat" / "input"
 OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 
