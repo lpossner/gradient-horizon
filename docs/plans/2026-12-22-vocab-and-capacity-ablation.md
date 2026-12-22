@@ -103,17 +103,31 @@ if all(path.exists() for path in cached):
     if meta.get("vocab_size") == vocab_size and meta.get("max_stories") == MAX_STORIES:
         print(f"Using cached bins in {DATA_DIR}")
         return WordTokenizer.load(vocab_path)
+    # Name both fields: the guard compares both, and a message that only
+    # reports vocab_size reads "cached at 1000, wanted 1000" when MAX_STORIES
+    # is the thing that changed.
     print(
-        f"Rebuilding bins in {DATA_DIR}: cached at vocab_size "
-        f"{meta.get('vocab_size')}, wanted {vocab_size}"
+        f"Rebuilding bins in {DATA_DIR}: cached {meta.get('max_stories')} stories "
+        f"at vocab_size {meta.get('vocab_size')}, "
+        f"wanted {MAX_STORIES} at {vocab_size}"
     )
+else:
+    print(f"Rebuilding bins in {DATA_DIR}")
 ```
 
-On the rebuild path, `WordTokenizer.build(..., vocab_size=vocab_size)` uses the preset's value, and after `tokenizer.save(vocab_path)` write `meta.json`:
+The `else` matters: without it the rebuild prints `Rebuilding bins in ...` twice, once from the mismatch branch above and once from the plain print that follows, and the pair reads like two rebuilds.
+
+On the rebuild path, `WordTokenizer.build(..., vocab_size=vocab_size)` uses the preset's value. **`meta.json` is written last — after both `tofile` calls:**
 
 ```python
-meta_path.write_text(json.dumps({"max_stories": MAX_STORIES, "vocab_size": vocab_size}))
+train_tokens.tofile(train_path)
+val_tokens.tofile(val_path)
+meta_path.write_text(
+    json.dumps({"max_stories": MAX_STORIES, "vocab_size": vocab_size})
+)
 ```
+
+The ordering is the guard's correctness, not decoration. The cache test is presence-based over all four files, so `meta.json` is the *claim* that the bins are current. Write it before the bins and a crash in between leaves the claim outliving the data: `train.bin` from the old vocabulary is still on disk, all four files exist, and the next run reads stale ids while reporting `Using cached bins`. Written last, the claim cannot precede what it claims.
 
 `import json` comes back.
 
@@ -209,15 +223,21 @@ Expected: no output — the real bins predate the guard and carry no `meta.json`
 
 - [ ] **Step 8: Verify a short run writes to its label's directory**
 
-Temporarily set `STEPS = 50` and `SAMPLE_EVERY = 25`, then:
+Temporarily set `STEPS = 50` and `SAMPLE_EVERY = 25`, then redirect **both** roots to temp directories. `FEMTOCHAT_OUTPUT_DIR` alone is not enough: `train.py`'s `__main__` calls `prepare()` before `train()`, so without an input override this step runs `prepare()` against the real `femtochat/input`, finds no `meta.json` there, and rebuilds the baseline's bins — several minutes of work and a destroyed corpus, to test an output-path property.
 
 ```bash
 cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
-OUT=$(mktemp -d)
-FEMTOCHAT_OUTPUT_DIR="$OUT" femtochat/.venv/bin/python \
+OUT=$(mktemp -d); IN=$(mktemp -d)
+mkdir -p "$IN/TinyStories"
+cp femtochat/input/TinyStories/* "$IN/TinyStories/"
+printf '{"max_stories": 200000, "vocab_size": 1000}' > "$IN/TinyStories/meta.json"
+FEMTOCHAT_OUTPUT_DIR="$OUT" FEMTOCHAT_INPUT_DIR="$IN" femtochat/.venv/bin/python \
   femtochat/2026-12-06-implementation-of-femtochat/train.py --config params
 echo "--- wrote ---"; find "$OUT" -type f | sed "s|$OUT/||"
+rm -rf "$OUT" "$IN"
 ```
+
+Copying the real bins plus a matching `meta.json` means `prepare()` takes its cache path, so the step costs seconds and asserts only what it is meant to. Confirm the real corpus is untouched afterwards: `ls -l femtochat/input/TinyStories/` shows no `meta.json` and unchanged mtimes.
 
 Expected: the banner names `params` and a path ending `tensorboard/params`; loss at step 0 near `ln 1000 ≈ 6.91`; `Saved checkpoint to $OUT/params.pt`; and an `events.out.tfevents.*` under `$OUT/tensorboard/params/` — **not** directly under `$OUT/tensorboard/`, and not under a timestamped name. Restore `STEPS = 10_000` and `SAMPLE_EVERY = 2_000` and confirm with `grep -n "^STEPS\|^SAMPLE_EVERY"`.
 
