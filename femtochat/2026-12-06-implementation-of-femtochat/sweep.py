@@ -1,16 +1,23 @@
 """Run every config of the vocabulary/capacity ablation as its own process.
 
-Launch it with the project venv -- the runs are spawned with
-`sys.executable`, so whichever interpreter starts this script is the one that
-trains:
+Launch it with the project venv -- the runs are spawned with `sys.executable`,
+so whichever interpreter starts this script is the one that trains three times
+over, and this script refuses to start under any other:
 
     femtochat/.venv/bin/python femtochat/2026-12-06-implementation-of-femtochat/sweep.py
 
-`--dry-run` prints each run's argv and resolved environment and spawns
-nothing; that is the cheap check on the corpus roots below.
+Before it spawns anything it checks that each config's corpus root can hold
+that config's vocabulary. A root whose `vocab.json` disagrees would be rebuilt
+in place by train.py's `prepare()`, silently overwriting a corpus another
+run's events are the record of, so a mismatch stops the sweep instead.
+
+`--dry-run` prints each run's argv, environment and paths, and spawns nothing.
 """
 
+from __future__ import annotations
+
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -25,36 +32,84 @@ TRAIN_SCRIPT = POST_DIR / "train.py"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 INPUT_ROOT = REPO_ROOT / "femtochat" / "input"
 OUTPUT_DIR = POST_DIR / "output"
+VENV_ROOT = REPO_ROOT / "femtochat" / ".venv"
 
 # V=1000 and V=4000 cannot share bins, so each vocabulary gets its own root.
 # FEMTOCHAT_INPUT_DIR is the PARENT of TinyStories -- train.py appends the name.
 RUNS: list[dict] = [
     {"label": "baseline", "input_dir": INPUT_ROOT},
     {"label": "vocab", "input_dir": INPUT_ROOT / "v4000"},
+    # Shares the baseline's root deliberately: the two configs are both
+    # V=1000, and this root's bins predate the meta.json guard, so this
+    # config's first run rebuilds them once. That is safe and costs a few
+    # minutes -- WordTokenizer.build is deterministic, so the rebuild
+    # reproduces the 42,810,972 train tokens the baseline's events were
+    # trained on -- and it writes the meta.json the root was missing, leaving
+    # the cache warm for every later run.
     {"label": "params", "input_dir": INPUT_ROOT},
     {"label": "both", "input_dir": INPUT_ROOT / "v4000"},
 ]
 
-# One run of the trainer with no flag, back when that was the only way to
-# start it, is the baseline the other three are measured against. Its events
-# were moved to output/tensorboard/baseline/ and are the only record of that
-# run -- MPS is not bit-reproducible, so a rerun is a different run. Skip it
-# by default rather than spend ten minutes and a fresh event file on it.
+# The one run the trainer did with no flag, back when it had no flag. Its
+# events were moved to output/tensorboard/baseline/ and are the only record of
+# that run -- MPS is not bit-reproducible, so a rerun is a different run.
+# Skipped while those events are present; see main().
 ALREADY_RUN = frozenset({"baseline"})
 
 
+def refuse(message: str) -> None:
+    """Report a pre-flight problem and stop before anything is spawned."""
+    print(f"Refusing to run: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def check_interpreter() -> None:
+    # Every run inherits this process's interpreter. Started under any other
+    # one, the sweep trains three runs that are compared against a baseline
+    # trained in a different environment.
+    if Path(sys.prefix).resolve() == VENV_ROOT.resolve():
+        return
+    refuse(
+        f"this interpreter is {sys.executable}, inside {Path(sys.prefix).resolve()}, "
+        f"not the project venv at {VENV_ROOT}. Launch the sweep as "
+        f"{VENV_ROOT / 'bin' / 'python'} {Path(__file__).resolve()}"
+    )
+
+
+def config_vocab_sizes() -> dict[str, int]:
+    # Read from train.CONFIGS rather than copied into RUNS: a config's
+    # vocabulary size changing is the very thing the root check guards
+    # against, and a copy would keep checking the superseded number. Imported
+    # here rather than at module scope so that check_interpreter() has already
+    # run -- under the wrong python this import fails inside torch, and that
+    # message is not the one a reader needs.
+    import train
+
+    return {label: preset[0] for label, preset in train.CONFIGS.items()}
+
+
+def effective_output_dir() -> Path:
+    value = os.environ.get("FEMTOCHAT_OUTPUT_DIR")
+    if value is None:
+        return OUTPUT_DIR
+    # Absolute for the same reason the input root is: train.py never resolves
+    # it, and the dry run below has to name the directory a run will really
+    # write into rather than one it might have.
+    if not Path(value).is_absolute():
+        refuse(f"FEMTOCHAT_OUTPUT_DIR={value!r} is not absolute")
+    return Path(value)
+
+
+def event_files(output_dir: Path, label: str) -> list[Path]:
+    return sorted((output_dir / "tensorboard" / label).glob("events.out.tfevents.*"))
+
+
 def build_env(run: dict) -> dict[str, str]:
-    input_dir = run["input_dir"]
+    env = os.environ.copy()
     # Absolute and one level above the corpus: train.py feeds this straight
     # into Path() without resolving it, so a relative value would resolve
-    # against the caller's cwd, and a root one level off would put the V=4000
-    # bins where the V=1000 baseline's already are. Neither fails loudly, so
-    # the check is here, where every spawn and the dry run both pass.
-    assert input_dir.is_absolute(), (
-        f"{run['label']}: input_dir must be absolute, got {input_dir!r}"
-    )
-    env = os.environ.copy()
-    env["FEMTOCHAT_INPUT_DIR"] = str(input_dir)
+    # against the caller's cwd instead of this script's location.
+    env["FEMTOCHAT_INPUT_DIR"] = str(run["input_dir"])
     # FEMTOCHAT_OUTPUT_DIR is deliberately left alone. The label already
     # separates the runs -- train.py writes output/tensorboard/<label>/ and
     # output/<label>.pt -- and the figures stay where git tracks them.
@@ -65,10 +120,36 @@ def build_argv(label: str) -> list[str]:
     return [sys.executable, str(TRAIN_SCRIPT), "--config", label]
 
 
-def select_runs(include_baseline: bool) -> list[dict]:
-    if include_baseline:
-        return list(RUNS)
-    return [run for run in RUNS if run["label"] not in ALREADY_RUN]
+def root_problem(run: dict, vocab_size: int) -> str | None:
+    """Why this config must not be pointed at this root, or None if it may.
+
+    The safe mapping rests on a config's vocabulary size matching the size the
+    root's bins were built at, and nothing else states that: prepare() reads
+    the root's vocab.json and rebuilds in place when the two disagree.
+    """
+    input_dir = run["input_dir"]
+    if not input_dir.is_absolute():
+        return (
+            f"{run['label']}: input_dir {input_dir!r} is not absolute, so train.py "
+            f"would resolve it against the caller's cwd rather than this script's "
+            f"location"
+        )
+    vocab_path = input_dir / "TinyStories" / "vocab.json"
+    if not vocab_path.exists():
+        # A cold root: prepare() builds it at this config's size, so there is
+        # nothing yet for that size to disagree with.
+        return None
+    found = len(json.loads(vocab_path.read_text())["vocab"])
+    if found == vocab_size:
+        return None
+    return (
+        f"{run['label']}: {input_dir} holds a corpus built at vocab_size {found}, "
+        f"and this config is vocab_size {vocab_size}. train.py would rebuild those "
+        f"bins in place, overwriting a corpus that another run's events are the "
+        f"record of. Give this config a root of its own "
+        f"({INPUT_ROOT / f'v{vocab_size}'}, beside the existing roots) or move "
+        f"{vocab_path.parent} aside first, if a rebuild is really what you want"
+    )
 
 
 def parse_args() -> argparse.Namespace:
@@ -90,20 +171,60 @@ def main() -> None:
     # A sweep is read from a pipe: it runs for hours and gets tee'd into a
     # log. Buffered, this script's own lines would all flush at exit, so the
     # headers and the summary would land after the output they describe.
-    sys.stdout.reconfigure(line_buffering=True)
+    # Guarded because a replaced stdout need not be a TextIOWrapper, and the
+    # runner must not die before it has spawned anything.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
 
     args = parse_args()
-    runs = select_runs(args.include_baseline)
-    selected = {run["label"] for run in runs}
+    check_interpreter()
+    output_dir = effective_output_dir()
+    sizes = config_vocab_sizes()
 
+    baseline_events = event_files(output_dir, "baseline")
+    if args.include_baseline and baseline_events:
+        # SummaryWriter appends. These events are the only record of the
+        # baseline, MPS is not bit-reproducible, and a second file in that
+        # directory is a directory make_figures.py then refuses -- so the
+        # original would drop out of the figure without leaving the disk.
+        refuse(
+            f"--include-baseline would append a second run to "
+            f"{baseline_events[0].parent}, which already holds "
+            f"{len(baseline_events)} event file(s): "
+            f"{', '.join(path.name for path in baseline_events)}. Move that file "
+            f"aside first, if reproducing the baseline is what you want"
+        )
+
+    runs: list[dict] = []
     for run in RUNS:
         label = run["label"]
-        if label not in selected:
+        if args.include_baseline or label not in ALREADY_RUN:
+            runs.append(run)
+        elif baseline_events:
             print(
-                f"Skipping {label!r}: already run, its events are in "
-                f"{OUTPUT_DIR / 'tensorboard' / label}. "
-                f"Pass --include-baseline to run it again."
+                f"Skipping {label!r}: its events are already in "
+                f"{output_dir / 'tensorboard' / label}. Pass --include-baseline "
+                f"to reproduce it."
             )
+        else:
+            # The skip is earned by there being a record to preserve. Without
+            # one the reference point is missing, so this run supplies it.
+            print(
+                f"Running {label!r} after all: there are no events in "
+                f"{output_dir / 'tensorboard' / label} to preserve."
+            )
+            runs.append(run)
+
+    problems = [
+        problem
+        for run in runs
+        if (problem := root_problem(run, sizes[run["label"]])) is not None
+    ]
+    if problems:
+        refuse(
+            "these configs do not match their corpus root, so nothing was spawned:"
+            "\n" + "\n".join(f"  - {problem}" for problem in problems)
+        )
 
     if args.dry_run:
         for run in runs:
@@ -115,11 +236,12 @@ def main() -> None:
             # Printed so its absence is visible rather than assumed: the label
             # already sends this run to its own tensorboard directory.
             print(f"FEMTOCHAT_OUTPUT_DIR={env.get('FEMTOCHAT_OUTPUT_DIR', '<unset>')}")
-            # Names the parent root and the DATA_DIR train.py derives from it,
-            # since the second is the path a wrong first one corrupts.
+            # The parent root and the DATA_DIR train.py derives from it, since
+            # the second is the path a wrong first one corrupts.
             print(f"input root:  {run['input_dir']}")
             print(f"corpus:      {run['input_dir'] / 'TinyStories'}")
-            print(f"writes:      {OUTPUT_DIR / 'tensorboard' / label}")
+            print(f"writes:      {output_dir / 'tensorboard' / label}")
+            print(f"checkpoint:  {output_dir / f'{label}.pt'}")
         return
 
     print(f"Running {len(runs)} configs: {', '.join(run['label'] for run in runs)}")
