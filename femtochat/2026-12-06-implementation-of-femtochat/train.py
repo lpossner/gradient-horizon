@@ -96,11 +96,13 @@ def prepare(preset: tuple[int, int, int, int]) -> WordTokenizer:
             print(f"Using cached bins in {DATA_DIR}")
             return WordTokenizer.load(vocab_path)
         print(
-            f"Rebuilding bins in {DATA_DIR}: cached at vocab_size "
-            f"{meta.get('vocab_size')}, wanted {vocab_size}"
+            f"Rebuilding bins in {DATA_DIR}: cached {meta.get('max_stories')} stories "
+            f"at vocab_size {meta.get('vocab_size')}, "
+            f"wanted {MAX_STORIES} at {vocab_size}"
         )
+    else:
+        print(f"Rebuilding bins in {DATA_DIR}")
 
-    print(f"Rebuilding bins in {DATA_DIR}")
     train_dataset = _load_split("train")
     val_dataset = _load_split("validation")
 
@@ -110,14 +112,17 @@ def prepare(preset: tuple[int, int, int, int]) -> WordTokenizer:
         (row["text"] for row in train_dataset), vocab_size=vocab_size
     )
     tokenizer.save(vocab_path)
-    meta_path.write_text(
-        json.dumps({"max_stories": MAX_STORIES, "vocab_size": vocab_size})
-    )
 
     train_tokens = _encode(tokenizer, (row["text"] for row in train_dataset))
     val_tokens = _encode(tokenizer, (row["text"] for row in val_dataset))
     train_tokens.tofile(train_path)
     val_tokens.tofile(val_path)
+    # Last, because the cache test is a presence check over all four files:
+    # written earlier, a crash before the bins landed would leave meta.json
+    # claiming bins still built with the old vocabulary.
+    meta_path.write_text(
+        json.dumps({"max_stories": MAX_STORIES, "vocab_size": vocab_size})
+    )
 
     print(f"Vocabulary size: {tokenizer.vocab_size}")
     print(f"Train tokens: {len(train_tokens)}")
