@@ -15,9 +15,11 @@ measure against, and this is it.
 
 ```bash
 cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
-femtochat/.venv/bin/python femtochat/2026-12-06-implementation-of-femtochat/train.py \
-  --max-stories 200000 --sample-every 2000 --steps 10000
+femtochat/.venv/bin/python femtochat/2026-12-06-implementation-of-femtochat/train.py
 ```
+
+The command takes no flags: every setting for this run is a constant at the top
+of `train.py`.
 
 Locally on an M1 Mac via PyTorch MPS. The corpus is the full TinyStories train
 and validation splits (200,000 stories each), tokenized once into
@@ -99,9 +101,8 @@ femtochat/.venv/bin/python femtochat/2026-12-06-implementation-of-femtochat/make
 bash tools/sync_kaggle.sh figures
 ```
 
-`train.py` writes each run into its own
-`output/tensorboard/run-<YYYYMMDD-HHMMSS>/` directory, so a directory is
-exactly one run. `make_figures.py` plots the newest one by default, or a named
-one: `make_figures.py run-20261221-152830`. This run's events are in
-`output/tensorboard/run-20261221-152830/` (400 points per tag, steps 0–9975
-every 25).
+`make_figures.py` reads `output/tensorboard/`, where this run's events sit (400
+points per tag, steps 0–9975 every 25). `train.py` writes every run into that
+same directory, so there is nothing to select between and nothing to name on
+the command line: a second training run interleaves with the first rather than
+being separately plottable.
