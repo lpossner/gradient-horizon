@@ -1,3 +1,5 @@
+import argparse
+import json
 import math
 import os
 import random
@@ -14,12 +16,23 @@ from tokenizer import WordTokenizer
 from torch import Tensor
 from torch.utils.tensorboard import SummaryWriter
 
+# --- the configs -----------------------------------------------------------
+# The four runs of the vocabulary/capacity ablation. Order is
+# (vocab_size, emb_dim, n_heads, n_layers); everything else about a run is a
+# constant below. "baseline" is the run REPORT.md records, kept as the
+# reference point the other three are measured against.
+CONFIGS: dict[str, tuple[int, int, int, int]] = {
+    "baseline": (1_000, 8, 2, 4),
+    "vocab": (4_000, 8, 2, 4),
+    "params": (1_000, 128, 8, 6),
+    "both": (4_000, 128, 8, 6),
+}
+
 # --- the corpus ------------------------------------------------------------
-# The bins are reused whenever the three files exist, so they are not keyed on
-# these two values. Changing either means deleting input/TinyStories/ by hand,
-# or the next run reads ids the new vocabulary no longer means.
+# The bins are not keyed on their own contents: meta.json records the vocabulary
+# size and story count they were built with, and prepare() rebuilds them
+# automatically whenever either value disagrees.
 MAX_STORIES = 200_000
-VOCAB_SIZE = 1_000
 
 # --- the run ---------------------------------------------------------------
 STEPS = 10_000
@@ -30,9 +43,6 @@ SEED = 123
 
 # --- the model -------------------------------------------------------------
 CTX_LEN = 128
-EMB_DIM = 8
-N_HEADS = 2
-N_LAYERS = 4
 DROP_RATE = 0.1
 PROMPT = "Once upon a time"
 
@@ -69,17 +79,26 @@ def _encode(tokenizer: WordTokenizer, texts: Iterable[str]) -> np.ndarray:
     return np.concatenate(chunks)
 
 
-def prepare() -> WordTokenizer:
+def prepare(preset: tuple[int, int, int, int]) -> WordTokenizer:
+    vocab_size = preset[0]
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     vocab_path = DATA_DIR / "vocab.json"
     train_path = DATA_DIR / "train.bin"
     val_path = DATA_DIR / "val.bin"
+    meta_path = DATA_DIR / "meta.json"
 
     # The bins are only valid for the vocabulary they were built with, so
-    # MAX_STORIES changing means a stale cache. Nothing else invalidates them.
-    if all(path.exists() for path in (vocab_path, train_path, val_path)):
-        print(f"Using cached bins in {DATA_DIR}")
-        return WordTokenizer.load(vocab_path)
+    # meta.json records what they were built at and anything else rebuilds them.
+    cached = (vocab_path, train_path, val_path, meta_path)
+    if all(path.exists() for path in cached):
+        meta = json.loads(meta_path.read_text())
+        if meta.get("vocab_size") == vocab_size and meta.get("max_stories") == MAX_STORIES:
+            print(f"Using cached bins in {DATA_DIR}")
+            return WordTokenizer.load(vocab_path)
+        print(
+            f"Rebuilding bins in {DATA_DIR}: cached at vocab_size "
+            f"{meta.get('vocab_size')}, wanted {vocab_size}"
+        )
 
     print(f"Rebuilding bins in {DATA_DIR}")
     train_dataset = _load_split("train")
@@ -88,9 +107,12 @@ def prepare() -> WordTokenizer:
     # The vocabulary is built from the train split alone, so no validation text
     # can leak into it.
     tokenizer = WordTokenizer.build(
-        (row["text"] for row in train_dataset), vocab_size=VOCAB_SIZE
+        (row["text"] for row in train_dataset), vocab_size=vocab_size
     )
     tokenizer.save(vocab_path)
+    meta_path.write_text(
+        json.dumps({"max_stories": MAX_STORIES, "vocab_size": vocab_size})
+    )
 
     train_tokens = _encode(tokenizer, (row["text"] for row in train_dataset))
     val_tokens = _encode(tokenizer, (row["text"] for row in val_dataset))
@@ -116,13 +138,14 @@ def get_batch(split: str, batch_size: int, ctx_len: int) -> tuple[Tensor, Tensor
     return torch.from_numpy(x.astype(np.int64)), torch.from_numpy(y.astype(np.int64))
 
 
-def build_model(vocab_size: int) -> GPT:
+def build_model(preset: tuple[int, int, int, int]) -> GPT:
+    vocab_size, emb_dim, n_heads, n_layers = preset
     config = GPTConfig(
         vocab_size=vocab_size,
         ctx_len=CTX_LEN,
-        emb_dim=EMB_DIM,
-        n_heads=N_HEADS,
-        n_layers=N_LAYERS,
+        emb_dim=emb_dim,
+        n_heads=n_heads,
+        n_layers=n_layers,
         drop_rate=DROP_RATE,
     )
     return GPT(config).to(DEVICE)
@@ -168,7 +191,22 @@ def log_step(
         print_loss_line(step, train_loss, val_loss)
 
 
-def train() -> None:
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Train one run of the ablation.")
+    parser.add_argument(
+        "--config",
+        choices=list(CONFIGS),
+        default="baseline",
+        help="which ablation run to train; writes to output/tensorboard/<config>/",
+    )
+    return parser
+
+
+def parse_args() -> argparse.Namespace:
+    return build_parser().parse_args()
+
+
+def train(preset: tuple[int, int, int, int], label: str) -> None:
     torch.manual_seed(SEED)
     np.random.seed(SEED)
     random.seed(SEED)
@@ -176,20 +214,23 @@ def train() -> None:
     # prepare() has already written the vocabulary beside the bins, so this
     # reads the cache rather than rebuilding anything.
     tokenizer = WordTokenizer.load(DATA_DIR / "vocab.json")
-    model = build_model(tokenizer.vocab_size)
+    model = build_model(preset)
     ctx_len = model.config.ctx_len
     min_lr = LR / 10
 
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=LR, betas=(0.9, 0.95), weight_decay=0.1
     )
-    writer = SummaryWriter(OUTPUT_DIR / "tensorboard")
+    writer = SummaryWriter(OUTPUT_DIR / "tensorboard" / label)
 
     # Drawn once and reused, so val/loss is comparable from step to step.
     val_x, val_y = get_batch("val", BATCH_SIZE, ctx_len)
     val_x, val_y = val_x.to(DEVICE), val_y.to(DEVICE)
 
-    print(f"Training on {DEVICE} for {STEPS} steps.")
+    print(
+        f"Training {label} on {DEVICE} for {STEPS} steps"
+        f" -> {OUTPUT_DIR / 'tensorboard' / label}"
+    )
     for step in range(STEPS):
         lr = get_lr(step, STEPS, LR, min_lr)
         for group in optimizer.param_groups:
@@ -223,7 +264,7 @@ def train() -> None:
 
     # Throwaway: nothing resumes from this, it is here so the run leaves a
     # model behind.
-    ckpt_path = OUTPUT_DIR / "ckpt.pt"
+    ckpt_path = OUTPUT_DIR / f"{label}.pt"
     torch.save(model.state_dict(), ckpt_path)
 
     final_val_loss = evaluate_loss(model, val_x, val_y)
@@ -233,5 +274,7 @@ def train() -> None:
 
 
 if __name__ == "__main__":
-    prepare()
-    train()
+    args = parse_args()
+    preset = CONFIGS[args.config]
+    prepare(preset)
+    train(preset, args.config)
