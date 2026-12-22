@@ -103,6 +103,7 @@ bash tools/sync_kaggle.sh figures
 
 `make_figures.py` reads `output/tensorboard/`, where this run's events sit (400
 points per tag, steps 0–9975 every 25). `train.py` writes every run into that
-same directory, so there is nothing to select between and nothing to name on
-the command line: a second training run interleaves with the first rather than
-being separately plottable.
+same directory and `SummaryWriter` appends rather than overwrites, so the folder
+holds one run at a time by construction: `make_figures.py` refuses to plot a
+directory holding two, since it would merge them into a single curve whose steps
+repeat and run backwards.

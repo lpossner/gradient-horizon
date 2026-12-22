@@ -1,7 +1,8 @@
 """Render the toy model's loss curve from the TensorBoard event files.
 
 train.py writes every run into output/tensorboard/ directly, so there is one
-directory to read and nothing to select between.
+directory to read and nothing to select between -- but it has to hold exactly
+one run, since two would be merged into a single misleading curve.
 """
 
 import os
@@ -77,10 +78,20 @@ def panel(ax, title, log=False, val=False):
 
 def main():
     os.makedirs(FIGURES_DIR, exist_ok=True)
-    # A fresh clone has no events at all, and EventAccumulator would fail from
-    # inside TensorBoard with nothing pointing at the cause.
-    if not any(TB.glob("events.out.tfevents.*")):
+    # SummaryWriter appends a new event file per run rather than overwriting
+    # one, and EventAccumulator merges every file in the directory -- so two
+    # runs here would be plotted as a single curve whose steps repeat and run
+    # backwards. A fresh clone has none at all. Neither is something to plot,
+    # and neither fails on its own.
+    events = sorted(TB.glob("events.out.tfevents.*"))
+    if not events:
         raise FileNotFoundError(f"no events in {TB}, run train.py first")
+    if len(events) > 1:
+        raise ValueError(
+            f"{len(events)} runs in {TB}, which would be plotted as one merged "
+            "curve. Delete all but the one you want to plot:\n  "
+            + "\n  ".join(path.name for path in events)
+        )
     data = load(TB)
 
     fig, ax = plt.subplots(figsize=(7.5, 4.2), facecolor=SURFACE)

@@ -143,9 +143,10 @@ flags. Prose edits only; the recorded numbers stand.
 ## Consequences
 
 - History stays reachable: `run-20261221-152830/` is gitignored, so collapsing
-  the path does not orphan a tracked artifact — but every run after this
-  overwrites the same event stream, and two runs in one `tensorboard/` produce
-  repeating, non-monotonic steps.
+  the path does not orphan a tracked artifact — but every run after this appends
+  another event file to the same stream, and two runs in one `tensorboard/`
+  produce repeating, non-monotonic steps. `make_figures.py` therefore refuses to
+  plot a directory holding more than one run's events.
 - `output/figures/loss.png` is unchanged: it is already generated from that one
   run's events.
 - `ngram.py` is unaffected. It reads `train.bin` / `val.bin`, and the five-line
