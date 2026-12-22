@@ -13,7 +13,6 @@ directly comparable to the transformer's val/loss. Both are nats per token.
 
 import argparse
 import json
-import math
 import os
 from pathlib import Path
 from typing import NamedTuple, Self
@@ -42,15 +41,24 @@ def vocab_size_from_bins() -> int:
 
 
 def max_order_for(vocab_size: int) -> int:
-    """The largest order whose packed key still fits in int64.
+    """The largest order whose key table fits the platform integer.
 
-    Keys are V**n, so the order is bounded by the size of the vocabulary, not
-    a constant. The counter-intuitive part is how generous this is: order 6
-    (V**6) is legal all the way to V=1448, order 5 to V=6208, order 4 to
-    V=55108. So order 6 is fine at today's V=1000; only at V=4000 does the cap
-    drop to 5.
+    The constraint is numpy's, not the key range's: ravel_multi_index refuses
+    dims whose product exceeds intp max, i.e. V**n <= 2**63 - 1 on intp=int64.
+    That binds exactly at the powers of two, and it is generous otherwise:
+    order 6 is legal to V=1448, order 5 to V=6208, order 4 to V=55108. So order
+    6 is fine at today's V=1000; only at V=4000 does the cap drop to 5.
+
+    The loop is integers on purpose: the float shortcut 63 // log2(V) rounds
+    the wrong way at a power of two, because float(2**63 - 1) rounds up to
+    2**63, leaving log2 at 63.0 and V=512 wrongly at order 7.
     """
-    return int((2**63 - 1).bit_length() // math.log2(vocab_size))
+    if vocab_size < 2:
+        raise ValueError(f"vocab_size must be at least 2, got {vocab_size}")
+    order = 0
+    while vocab_size ** (order + 1) <= 2**63 - 1:
+        order += 1
+    return order
 
 
 def load_tokens(split: str) -> np.memmap:
@@ -86,7 +94,7 @@ class NGramTable:
     tables: dict[int, Counts]
 
     def __init__(
-        self, order: int, lam: float = 0.5, k: float = 0.1, vocab_size: int = 512
+        self, order: int, vocab_size: int, lam: float = 0.5, k: float = 0.1
     ) -> None:
         cap = max_order_for(vocab_size)
         if not 1 <= order <= cap:
