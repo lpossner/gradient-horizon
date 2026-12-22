@@ -483,14 +483,24 @@ Add a helper reading `len(json.loads((DATA_DIR / "vocab.json").read_text())["voc
 
 - [ ] **Step 2: Derive `MAX_ORDER` from the size**
 
-The packed key is Vⁿ and must fit in int64, so replace the fixed `MAX_ORDER = 6` with:
+Replace the fixed `MAX_ORDER = 6` with a derived cap. **Do the arithmetic in integers, not floats.** The constraint is numpy's, not int64's: `np.ravel_multi_index` requires `prod(dims) = Vⁿ <= intp max`, and `intp` is int64, so the bound is `Vⁿ <= 2**63 - 1`.
 
-```python
+```
 def max_order_for(vocab_size: int) -> int:
-    return int((2**63 - 1).bit_length() // math.log2(vocab_size))
+    order = 0
+    while vocab_size ** (order + 1) <= 2**63 - 1:
+        order += 1
+    return order
 ```
 
-Assert in `NGramTable.__init__` that the requested order fits, with a message naming the largest order that does. The old comment claiming the packed value "overflows past order 6 at V = 512" is wrong — order 6 fits at V=512 — and should be replaced with the rule. Worth stating in the replacement comment, since it is counter-intuitive and load-bearing: order 6 is legal up to V=1448, order 5 up to V=6208, and at V=4000 the cap is 5.
+Two traps make the obvious one-liner wrong, and both were hit while writing this plan:
+
+- `int((2**63 - 1).bit_length() // math.log2(vocab_size))` integer-divides 63, bounding `Vⁿ <= 2**63` instead of `2**63 - 1`. It returns **7** for V=512, where numpy then answers `dims=(512,)*7` with `ValueError: invalid dims: array size defined by dims is larger than the maximum possible size`. It is wrong for every exact power of two and right everywhere else, so it passes every casual test.
+- Floating point cannot rescue it: `float(2**63 - 1)` rounds up to `2**63` exactly, so `math.log2` returns 63.0 and the floor returns 7 again.
+
+The integer loop is exact for all inputs. `max_order_for` must return 6 for V=512 and V=1000, 5 for V=4000, 6 for V=1448.
+
+Assert in `NGramTable.__init__` that the requested order fits, with a message naming the largest order that does. The old comment claiming the packed value "overflows past order 6 at V = 512" is misleading — it is numpy's array-size check, not the key range, that binds, and it binds exactly at the powers of two. Replace the comment with that rule, since the wrong rule is what hid the bug.
 
 - [ ] **Step 3: Thread the size through both construction sites**
 
