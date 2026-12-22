@@ -14,11 +14,14 @@ from tokenizer import WordTokenizer
 from torch import Tensor
 from torch.utils.tensorboard import SummaryWriter
 
-# --- the run ---------------------------------------------------------------
-# Bins are reused whenever the three files exist, so they are not keyed on
-# this value. Changing it means deleting input/TinyStories/ by hand, or the
-# next run reads ids the new vocabulary no longer means.
+# --- the corpus ------------------------------------------------------------
+# The bins are reused whenever the three files exist, so they are not keyed on
+# these two values. Changing either means deleting input/TinyStories/ by hand,
+# or the next run reads ids the new vocabulary no longer means.
 MAX_STORIES = 200_000
+VOCAB_SIZE = 512
+
+# --- the run ---------------------------------------------------------------
 STEPS = 10_000
 BATCH_SIZE = 64
 LR = 3e-3
@@ -85,7 +88,7 @@ def prepare() -> WordTokenizer:
     # The vocabulary is built from the train split alone, so no validation text
     # can leak into it.
     tokenizer = WordTokenizer.build(
-        (row["text"] for row in train_dataset), vocab_size=512
+        (row["text"] for row in train_dataset), vocab_size=VOCAB_SIZE
     )
     tokenizer.save(vocab_path)
 

@@ -67,8 +67,11 @@ files exist" — no `meta.json`, no `--rebuild`, no flag that could invalidate i
 A constants block at the top replaces every flag:
 
 ```python
+# --- the corpus ------------------------------------------------------------
+MAX_STORIES = 200_000
+VOCAB_SIZE = 512
+
 # --- the run ---------------------------------------------------------------
-MAX_STORIES = 200_000   # 0 or None is not supported; the bins key off this
 STEPS = 10_000
 BATCH_SIZE = 64
 LR = 3e-3
