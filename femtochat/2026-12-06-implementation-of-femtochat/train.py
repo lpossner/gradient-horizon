@@ -19,7 +19,7 @@ from torch.utils.tensorboard import SummaryWriter
 # these two values. Changing either means deleting input/TinyStories/ by hand,
 # or the next run reads ids the new vocabulary no longer means.
 MAX_STORIES = 200_000
-VOCAB_SIZE = 512
+VOCAB_SIZE = 1_000
 
 # --- the run ---------------------------------------------------------------
 STEPS = 10_000
@@ -42,7 +42,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 # per-post and stays where the script is.
 INPUT_DIR = Path(os.environ.get("FEMTOCHAT_INPUT_DIR", SCRIPT_DIR.parent / "input"))
 OUTPUT_DIR = Path(os.environ.get("FEMTOCHAT_OUTPUT_DIR", SCRIPT_DIR / "output"))
-DATA_DIR = INPUT_DIR / "TinyStories"  # vocab.json, train.bin, val.bin
+DATA_DIR = INPUT_DIR / "TinyStories"
 
 # This script only ever runs locally, on the M1 (mps) -- or on CPU elsewhere.
 DEVICE = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
@@ -139,8 +139,6 @@ def get_lr(step: int, total: int, base_lr: float, min_lr: float) -> float:
 
 
 def evaluate_loss(model: GPT, x: Tensor, y: Tensor) -> float:
-    # Eval mode turns dropout off and no_grad skips the graph, so the number
-    # depends on the weights and the batch alone.
     model.eval()
     with torch.no_grad():
         logits = model(x)
@@ -149,9 +147,28 @@ def evaluate_loss(model: GPT, x: Tensor, y: Tensor) -> float:
     return loss.item()
 
 
+def print_loss_line(step: int, train_loss: float, val_loss: float) -> None:
+    print(f"step {step:5d} | train loss {train_loss:.4f} | val loss {val_loss:.4f}")
+
+
+def log_step(
+    step: int,
+    model: GPT,
+    writer: SummaryWriter,
+    train_loss: float,
+    grad_norm: float,
+    val_x: Tensor,
+    val_y: Tensor,
+) -> None:
+    val_loss = evaluate_loss(model, val_x, val_y)
+    writer.add_scalar("train/loss", train_loss, step)
+    writer.add_scalar("train/grad_norm", grad_norm, step)
+    writer.add_scalar("val/loss", val_loss, step)
+    if step % PRINT_EVERY == 0:
+        print_loss_line(step, train_loss, val_loss)
+
+
 def train() -> None:
-    # Seeded before the model is built, so the init and every batch drawn below
-    # are reproducible.
     torch.manual_seed(SEED)
     np.random.seed(SEED)
     random.seed(SEED)
@@ -191,15 +208,15 @@ def train() -> None:
         optimizer.step()
 
         if step % LOG_EVERY == 0:
-            val_loss = evaluate_loss(model, val_x, val_y)
-            writer.add_scalar("train/loss", loss.item(), step)
-            writer.add_scalar("train/grad_norm", grad_norm.item(), step)
-            writer.add_scalar("val/loss", val_loss, step)
-            if step % PRINT_EVERY == 0:
-                print(
-                    f"step {step:5d} | train loss {loss.item():.4f} "
-                    f"| val loss {val_loss:.4f}"
-                )
+            log_step(
+                step=step,
+                model=model,
+                writer=writer,
+                train_loss=loss.item(),
+                grad_norm=grad_norm.item(),
+                val_x=val_x,
+                val_y=val_y,
+            )
 
         if step % SAMPLE_EVERY == 0:
             print(f"--- sample ---\n{sample_now(model, tokenizer, PROMPT)}\n")
@@ -210,10 +227,7 @@ def train() -> None:
     torch.save(model.state_dict(), ckpt_path)
 
     final_val_loss = evaluate_loss(model, val_x, val_y)
-    print(
-        f"step {STEPS - 1:5d} | train loss {loss.item():.4f} "
-        f"| val loss {final_val_loss:.4f}"
-    )
+    print_loss_line(STEPS - 1, loss.item(), final_val_loss)
     print(f"Saved checkpoint to {ckpt_path}")
     writer.close()
 
