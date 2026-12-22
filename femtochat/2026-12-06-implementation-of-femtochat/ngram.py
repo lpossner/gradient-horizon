@@ -12,6 +12,8 @@ directly comparable to the transformer's val/loss. Both are nats per token.
 """
 
 import argparse
+import json
+import math
 import os
 from pathlib import Path
 from typing import NamedTuple, Self
@@ -22,8 +24,33 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 INPUT_DIR = Path(os.environ.get("FEMTOCHAT_INPUT_DIR", SCRIPT_DIR.parent / "input"))
 DATA_DIR = INPUT_DIR / "TinyStories"
 
-# Keys are int64, which the packed value overflows past order 6 at V = 512.
-MAX_ORDER = 6
+
+def vocab_size_from_bins() -> int:
+    """The vocabulary the bins in DATA_DIR were built at.
+
+    Keys are packed as base-V numerals, so the table's arithmetic only works
+    if it uses the same V the tokens were encoded with. train.py's prepare()
+    writes vocab.json beside train.bin/val.bin, so reading it back is the only
+    way to know that V rather than guessing it.
+    """
+    path = DATA_DIR / "vocab.json"
+    if not path.exists():
+        raise FileNotFoundError(
+            f"{path} not found; run train.py to build the bins first"
+        )
+    return len(json.loads(path.read_text())["vocab"])
+
+
+def max_order_for(vocab_size: int) -> int:
+    """The largest order whose packed key still fits in int64.
+
+    Keys are V**n, so the order is bounded by the size of the vocabulary, not
+    a constant. The counter-intuitive part is how generous this is: order 6
+    (V**6) is legal all the way to V=1448, order 5 to V=6208, order 4 to
+    V=55108. So order 6 is fine at today's V=1000; only at V=4000 does the cap
+    drop to 5.
+    """
+    return int((2**63 - 1).bit_length() // math.log2(vocab_size))
 
 
 def load_tokens(split: str) -> np.memmap:
@@ -61,8 +88,11 @@ class NGramTable:
     def __init__(
         self, order: int, lam: float = 0.5, k: float = 0.1, vocab_size: int = 512
     ) -> None:
-        if not 1 <= order <= MAX_ORDER:
-            raise ValueError(f"order must be 1..{MAX_ORDER}, got {order}")
+        cap = max_order_for(vocab_size)
+        if not 1 <= order <= cap:
+            raise ValueError(
+                f"order must be 1..{cap} at vocab_size {vocab_size}, got {order}"
+            )
         if not 0.0 <= lam <= 1.0:
             raise ValueError(f"lam must be in [0, 1], got {lam}")
         self.order = order
@@ -145,7 +175,9 @@ class NGramTable:
 LAMBDA_CANDIDATES = (0.5, 0.7, 0.85, 0.95, 0.99, 0.999)
 
 
-def tune_lambda(order: int, train: np.ndarray, holdout_frac: float, k: float) -> float:
+def tune_lambda(
+    order: int, train: np.ndarray, holdout_frac: float, k: float, vocab_size: int
+) -> float:
     """The interpolation weight that scores best on a held-out slice of *train*.
 
     Tuning on val would be choosing the baseline's number after seeing the
@@ -153,7 +185,7 @@ def tune_lambda(order: int, train: np.ndarray, holdout_frac: float, k: float) ->
     touched until the final score.
     """
     cut = int(len(train) * (1.0 - holdout_frac))
-    table = NGramTable(order, k=k).fit(train[:cut])
+    table = NGramTable(order, k=k, vocab_size=vocab_size).fit(train[:cut])
     holdout = train[cut:]
 
     def score(lam: float) -> float:
@@ -167,7 +199,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Score an n-gram table on TinyStories."
     )
-    parser.add_argument("--order", type=int, default=3, help="n-gram order (1..6)")
+    parser.add_argument(
+        "--order",
+        type=int,
+        default=3,
+        help="n-gram order (capped by the vocabulary size)",
+    )
     parser.add_argument(
         "--lam",
         type=float,
@@ -193,8 +230,15 @@ def main() -> None:
     parser.add_argument(
         "--sweep", action="store_true", help="score every order from 1 to --order"
     )
+    parser.add_argument(
+        "--compare",
+        type=float,
+        default=None,
+        help="a transformer val/loss (nats per token) to print alongside, if given",
+    )
     args = parser.parse_args()
 
+    vocab_size = vocab_size_from_bins()
     train = load_tokens("train")
     scored = load_tokens(args.split)
     if args.max_tokens:
@@ -204,7 +248,7 @@ def main() -> None:
     print(
         f"fit on train ({len(train):,} tokens), scored on {args.split} ({len(scored):,} tokens)"
     )
-    print(f"k={args.k}\n")
+    print(f"vocabulary size {vocab_size}, k={args.k}\n")
     print(f"{'order':>5}  {'lam':>6}  {'cross-entropy':>13}  {'perplexity':>10}")
     for order in orders:
         if args.lam is not None:
@@ -212,12 +256,18 @@ def main() -> None:
         elif order == 1:
             lam = 1.0  # nothing below the unigram to interpolate with
         else:
-            lam = tune_lambda(order, train, args.holdout, args.k)
-        table = NGramTable(order, lam=lam, k=args.k).fit(train)
+            lam = tune_lambda(order, train, args.holdout, args.k, vocab_size)
+        table = NGramTable(order, lam=lam, k=args.k, vocab_size=vocab_size).fit(train)
         ce = table.cross_entropy(scored)
         print(f"{order:>5}  {lam:>6.3f}  {ce:>13.4f}  {np.exp(ce):>10.1f}")
 
-    print("\nfor comparison, the transformer reached val/loss 3.4451 (perplexity 31.4)")
+    # Only print a comparison when one is handed in, so the script never asserts
+    # a figure from some earlier run as if it were this one's.
+    if args.compare is not None:
+        print(
+            f"\nfor comparison, the transformer reached val/loss "
+            f"{args.compare:.4f} (perplexity {np.exp(args.compare):.1f})"
+        )
 
 
 if __name__ == "__main__":
