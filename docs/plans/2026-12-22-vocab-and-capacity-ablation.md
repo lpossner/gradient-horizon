@@ -474,7 +474,7 @@ EOF
 - Produces:
   - `vocab_size_from_bins() -> int`
   - `max_order_for(vocab_size: int) -> int`
-  - `NGramTable(order, lam=0.5, k=0.1, vocab_size=512)` — unchanged signature, now always passed a real size by its two callers
+  - `NGramTable(order, vocab_size, lam=0.5, k=0.1)` — `vocab_size` becomes **required and positional-second**, so a caller that omits it gets a `TypeError` instead of silent base-512 packing. This is a deliberate deviation from the original "unchanged signature"; the surviving default was the original bug waiting for its next caller. Both in-file call sites pass it by keyword, so neither changes.
   - A CLI that reports the size it read
 
 - [ ] **Step 1: Derive the size instead of defaulting it**
