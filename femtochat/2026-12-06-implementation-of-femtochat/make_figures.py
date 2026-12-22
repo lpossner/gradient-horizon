@@ -10,6 +10,7 @@ curve whose steps repeat and run backwards.
 import argparse
 import os
 from pathlib import Path
+from typing import NamedTuple
 
 import matplotlib
 
@@ -36,29 +37,30 @@ OUTPUT_DIR = Path(os.environ.get("FEMTOCHAT_OUTPUT_DIR", SCRIPT_DIR / "output"))
 TB = OUTPUT_DIR / "tensorboard"
 FIGURES_DIR = OUTPUT_DIR / "figures"
 
-# label -> event subdirectory under TB, one entry per train.CONFIGS key. The
-# label is what train.py --config takes and what the plots are addressed by.
-RUNS = {
-    "baseline": "baseline",
-    "vocab": "vocab",
-    "params": "params",
-    "both": "both",
-}
 
-# The ablation figure's fixed order and colours. Four curves on one axis are
-# only legible if the same run keeps the same colour between redraws, so this
-# order is not sorted or data-dependent.
-ABLATION = [
-    ("baseline", BLUE),
-    ("vocab", AQUA),
-    ("params", VIOLET),
-    ("both", RED),
-]
+class Run(NamedTuple):
+    """Where one run's events live and the colour it draws in."""
+
+    directory: str
+    color: str
+
+
+# One ordered structure per train.CONFIGS key: label -> event subdirectory
+# under TB plus the colour that label draws in. It is the single source for
+# --run's choices, load()'s directory and the ablation figure's drawing order,
+# so a run cannot be accepted by --run while being silently dropped from the
+# comparison, and the four curves keep the same colour between redraws.
+RUNS: dict[str, Run] = {
+    "baseline": Run("baseline", BLUE),
+    "vocab": Run("vocab", AQUA),
+    "params": Run("params", VIOLET),
+    "both": Run("both", RED),
+}
 
 
 def load(label: str) -> dict:
     """Every scalar tag in one run, as step/value lists."""
-    path = TB / RUNS[label]
+    path = TB / RUNS[label].directory
     # SummaryWriter appends a new event file per run rather than overwriting
     # one, and EventAccumulator merges every file in the directory -- so two
     # runs here would be plotted as a single curve whose steps repeat and run
@@ -119,11 +121,12 @@ def panel(ax, title, log=False, val=False):
 
 
 def label_ends(ax, entries):
-    """Name each curve's final value at the right edge, in its own colour.
+    """Name each curve's final value at its own end, in its own colour.
 
-    Curves that converge on the same plateau would overprint their labels, so
-    each is pushed up in data space until it clears the one below; the x-limit
-    is widened to make room for the text.
+    A label sits at the x its curve actually reached, so a run stopped early is
+    not given the value it never got to. Curves that converge on the same
+    plateau would overprint their labels, so each is pushed up in data space
+    until it clears the one below; the x-limit is widened to make room.
     """
     x0, x1 = ax.get_xlim()
     y0, y1 = ax.get_ylim()
@@ -138,7 +141,7 @@ def label_ends(ax, entries):
             if top < previous + gap:
                 top = previous + gap
         placed.append(top)
-        ax.text(x1, top, f" {label} {y:.2f}", color=color, fontsize=8, va="center", ha="left")
+        ax.text(x, top, f" {label} {y:.2f}", color=color, fontsize=8, va="center", ha="left")
     ax.set_xlim(x0, x1 + (x1 - x0) * 0.18)
     ax.set_ylim(y0, max(y1, placed[-1] + gap * 0.6))
 
@@ -166,23 +169,23 @@ def loss_fig(label):
     finish(fig, 2)
     fig.savefig(FIGURES_DIR / "loss.png", dpi=160, facecolor=SURFACE)
     plt.close(fig)
-    print(f"read {TB / RUNS[label]}")
+    print(f"read {TB / RUNS[label].directory}")
 
 
 def ablation_fig():
-    """The four runs' validation loss on one linear axis, in a fixed order."""
+    """Every run's validation loss on one linear axis, in RUNS order."""
     fig, ax = plt.subplots(figsize=(7.5, 4.2), facecolor=SURFACE)
     panel(ax, "Validation loss", val=True)
     entries = []
-    for label, color in ABLATION:
+    for label, run in RUNS.items():
         steps, vals = load(label)["val/loss"]
-        ax.plot(steps, vals, color=color, linewidth=1.7, label=label, solid_capstyle="round")
-        entries.append((label, steps[-1], vals[-1], color))
+        ax.plot(steps, vals, color=run.color, linewidth=1.7, label=label, solid_capstyle="round")
+        entries.append((label, steps[-1], vals[-1], run.color))
     label_ends(ax, entries)
-    finish(fig, len(ABLATION))
+    finish(fig, len(RUNS))
     fig.savefig(FIGURES_DIR / "ablation.png", dpi=160, facecolor=SURFACE)
     plt.close(fig)
-    print(f"read {len(ABLATION)} runs under {TB}: " + ", ".join(label for label, _ in ABLATION))
+    print(f"read {len(RUNS)} runs under {TB}: " + ", ".join(RUNS))
 
 
 def main():
@@ -191,12 +194,12 @@ def main():
         "--run",
         choices=list(RUNS),
         default=None,
-        help="which run's curve to write to figures/loss.png (default: both)",
+        help="run to write to figures/loss.png; with no flags at all this is 'both'",
     )
     parser.add_argument(
         "--ablation",
         action="store_true",
-        help="also draw the four-run comparison to figures/ablation.png",
+        help="draw the four-run comparison to figures/ablation.png; alone, it writes only that figure",
     )
     args = parser.parse_args()
 
