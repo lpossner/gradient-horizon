@@ -7,9 +7,9 @@ over, and this script refuses to start under any other:
     femtochat/.venv/bin/python femtochat/2026-12-06-implementation-of-femtochat/sweep.py
 
 Before it spawns anything it checks that each config's corpus root can hold
-that config's vocabulary. A root whose `vocab.json` disagrees would be rebuilt
-in place by train.py's `prepare()`, silently overwriting a corpus another
-run's events are the record of, so a mismatch stops the sweep instead.
+that config's vocabulary. A root whose recorded vocabulary size disagrees would
+be rebuilt in place by train.py's `prepare()`, silently overwriting a corpus
+another run's events are the record of, so a mismatch stops the sweep instead.
 
 `--dry-run` prints each run's argv, environment and paths, and spawns nothing.
 """
@@ -120,12 +120,32 @@ def build_argv(label: str) -> list[str]:
     return [sys.executable, str(TRAIN_SCRIPT), "--config", label]
 
 
-def root_problem(run: dict, vocab_size: int) -> str | None:
+def recorded_vocab_size(root: Path) -> int | None:
+    """The vocabulary size a root's corpus was built at, or None if it is cold.
+
+    prepare() keys its rebuild on meta.json, so read that record first; a root
+    built before the guard existed carries no meta.json and is read from
+    vocab.json instead. Reading the two the other way round would let this
+    check pass a root prepare() then rebuilds in place -- exactly what it
+    exists to prevent.
+    """
+    meta_path = root / "TinyStories" / "meta.json"
+    if meta_path.exists():
+        return json.loads(meta_path.read_text())["vocab_size"]
+    vocab_path = root / "TinyStories" / "vocab.json"
+    if vocab_path.exists():
+        return len(json.loads(vocab_path.read_text())["vocab"])
+    return None
+
+
+def root_problem(run: dict, vocab_size: int, shared_size: int | None) -> str | None:
     """Why this config must not be pointed at this root, or None if it may.
 
-    The safe mapping rests on a config's vocabulary size matching the size the
-    root's bins were built at, and nothing else states that: prepare() reads
-    the root's vocab.json and rebuilds in place when the two disagree.
+    The safe mapping rests on a config's vocabulary size matching the size
+    prepare() reads from the root -- meta.json, or vocab.json for a root that
+    predates the guard. Nothing else states that mapping, so a root the two
+    disagree on is rebuilt in place by prepare(), overwriting a corpus that
+    another run's events are the record of.
     """
     input_dir = run["input_dir"]
     if not input_dir.is_absolute():
@@ -134,21 +154,35 @@ def root_problem(run: dict, vocab_size: int) -> str | None:
             f"would resolve it against the caller's cwd rather than this script's "
             f"location"
         )
-    vocab_path = input_dir / "TinyStories" / "vocab.json"
-    if not vocab_path.exists():
+    found = recorded_vocab_size(input_dir)
+    if found is None:
         # A cold root: prepare() builds it at this config's size, so there is
         # nothing yet for that size to disagree with.
         return None
-    found = len(json.loads(vocab_path.read_text())["vocab"])
     if found == vocab_size:
         return None
+    corpus_dir = input_dir / "TinyStories"
+    # The V=1000 configs share INPUT_ROOT, so a size that already lives there
+    # has no v{n} sibling to move to; naming one would send a reader in search
+    # of a root no config uses. Only a size the shared root does not serve gets
+    # the sibling hint.
+    if vocab_size == shared_size:
+        remedy = (
+            f"the shared root {INPUT_ROOT} (there is no v{vocab_size} root: "
+            f"V={vocab_size} lives at INPUT_ROOT itself) or move {corpus_dir} "
+            f"aside first, if a rebuild is really what you want"
+        )
+    else:
+        remedy = (
+            f"a root of its own ({INPUT_ROOT / f'v{vocab_size}'}, beside the "
+            f"existing roots) or move {corpus_dir} aside first, if a rebuild is "
+            f"really what you want"
+        )
     return (
         f"{run['label']}: {input_dir} holds a corpus built at vocab_size {found}, "
         f"and this config is vocab_size {vocab_size}. train.py would rebuild those "
         f"bins in place, overwriting a corpus that another run's events are the "
-        f"record of. Give this config a root of its own "
-        f"({INPUT_ROOT / f'v{vocab_size}'}, beside the existing roots) or move "
-        f"{vocab_path.parent} aside first, if a rebuild is really what you want"
+        f"record of. Give this config {remedy}"
     )
 
 
@@ -180,6 +214,12 @@ def main() -> None:
     check_interpreter()
     output_dir = effective_output_dir()
     sizes = config_vocab_sizes()
+    # The size the shared INPUT_ROOT serves: the configs pointing there are the
+    # ones whose size has no v{n} root of its own (both V=1000), so a refusal
+    # at that size must name INPUT_ROOT rather than a sibling no config uses.
+    shared_size = next(
+        (sizes[run["label"]] for run in RUNS if run["input_dir"] == INPUT_ROOT), None
+    )
 
     baseline_events = event_files(output_dir, "baseline")
     if args.include_baseline and baseline_events:
@@ -218,7 +258,7 @@ def main() -> None:
     problems = [
         problem
         for run in runs
-        if (problem := root_problem(run, sizes[run["label"]])) is not None
+        if (problem := root_problem(run, sizes[run["label"]], shared_size)) is not None
     ]
     if problems:
         refuse(

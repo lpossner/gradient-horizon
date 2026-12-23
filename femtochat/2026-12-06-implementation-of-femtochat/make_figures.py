@@ -17,6 +17,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+from train import CONFIGS
 
 # --- design tokens (dataviz reference palette, light mode) --------------------
 SURFACE = "#fcfcfb"
@@ -56,6 +57,17 @@ RUNS: dict[str, Run] = {
     "params": Run("params", VIOLET),
     "both": Run("both", RED),
 }
+
+# RUNS and train.CONFIGS are two literals naming the same run set, so assert
+# they agree at import: a config added to one alone is otherwise accepted by
+# `train.py --config` and silently missing from the figures, or vice versa.
+# Comparing the key sets (rather than rebuilding RUNS from CONFIGS) keeps the
+# per-run directory and colour, which train.py has no reason to know.
+assert set(RUNS) == set(CONFIGS), (
+    "make_figures.RUNS and train.CONFIGS disagree: "
+    f"only in RUNS: {sorted(set(RUNS) - set(CONFIGS))}; "
+    f"only in CONFIGS: {sorted(set(CONFIGS) - set(RUNS))}"
+)
 
 
 def load(label: str) -> dict:
@@ -199,7 +211,7 @@ def main():
     parser.add_argument(
         "--ablation",
         action="store_true",
-        help="draw the four-run comparison to figures/ablation.png; alone, it writes only that figure",
+        help="draw the all-runs comparison to figures/ablation.png; alone, it writes only that figure",
     )
     args = parser.parse_args()
 

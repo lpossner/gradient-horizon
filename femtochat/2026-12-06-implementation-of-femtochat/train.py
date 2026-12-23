@@ -91,15 +91,26 @@ def prepare(preset: tuple[int, int, int, int]) -> WordTokenizer:
     # meta.json records what they were built at and anything else rebuilds them.
     cached = (vocab_path, train_path, val_path, meta_path)
     if all(path.exists() for path in cached):
-        meta = json.loads(meta_path.read_text())
-        if meta.get("vocab_size") == vocab_size and meta.get("max_stories") == MAX_STORIES:
+        try:
+            meta = json.loads(meta_path.read_text())
+        except (OSError, ValueError):
+            # meta.json is written last and not atomically, so a crash mid-write
+            # can leave it truncated or unreadable. That is "no usable cache",
+            # not a hard stop: falling through to the rebuild below keeps the
+            # guard's own bookkeeping from becoming the abort it exists to
+            # prevent.
+            meta = None
+        if meta is None:
+            print(f"Rebuilding bins in {DATA_DIR}: meta.json is unreadable")
+        elif meta.get("vocab_size") == vocab_size and meta.get("max_stories") == MAX_STORIES:
             print(f"Using cached bins in {DATA_DIR}")
             return WordTokenizer.load(vocab_path)
-        print(
-            f"Rebuilding bins in {DATA_DIR}: cached {meta.get('max_stories')} stories "
-            f"at vocab_size {meta.get('vocab_size')}, "
-            f"wanted {MAX_STORIES} at {vocab_size}"
-        )
+        else:
+            print(
+                f"Rebuilding bins in {DATA_DIR}: cached {meta.get('max_stories')} stories "
+                f"at vocab_size {meta.get('vocab_size')}, "
+                f"wanted {MAX_STORIES} at {vocab_size}"
+            )
     else:
         print(f"Rebuilding bins in {DATA_DIR}")
 
