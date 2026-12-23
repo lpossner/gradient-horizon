@@ -623,8 +623,9 @@ None blocking.
   it is baked into `pos_emb`.
 - Whether Phase 3 adapts femtochat's own checkpoint or an external small
   instruct model.
-- Whether the 2026-check papers listed above are real and current. They are
-  reproduced as given and have not been verified.
+- Whether the remaining 2026-check papers are real and current. Phase 0's is
+  verified (arXiv:2601.22966, COLM 2026); Autorubric and the TritonForge /
+  AutoTriton pair in Phases 2 and 4 are reproduced as given and are unchecked.
 
 ## Left to the builder
 
