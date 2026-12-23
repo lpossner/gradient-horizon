@@ -128,13 +128,27 @@ def recorded_vocab_size(root: Path) -> int | None:
     vocab.json instead. Reading the two the other way round would let this
     check pass a root prepare() then rebuilds in place -- exactly what it
     exists to prevent.
+
+    An unreadable record is treated as absent rather than fatal. meta.json is
+    written last and not atomically, so a crash mid-write can truncate it while
+    vocab.json sits intact -- the same crash prepare() tolerates -- and a check
+    that raised there would hard-stop the sweep on the very crash it is meant
+    to survive. Falling back to the intact vocab.json still names the size the
+    root holds, which is what the check needs.
     """
-    meta_path = root / "TinyStories" / "meta.json"
+    corpus_dir = root / "TinyStories"
+    meta_path = corpus_dir / "meta.json"
     if meta_path.exists():
-        return json.loads(meta_path.read_text())["vocab_size"]
-    vocab_path = root / "TinyStories" / "vocab.json"
+        try:
+            return json.loads(meta_path.read_text())["vocab_size"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    vocab_path = corpus_dir / "vocab.json"
     if vocab_path.exists():
-        return len(json.loads(vocab_path.read_text())["vocab"])
+        try:
+            return len(json.loads(vocab_path.read_text())["vocab"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
     return None
 
 
