@@ -227,7 +227,8 @@ def main() -> None:
     if write_ablation:
         ablation_fig()
 
+    print(f"figures written to {FIGURES_DIR}")
+
 
 if __name__ == "__main__":
     main()
-    print(f"figures written to {FIGURES_DIR}")
