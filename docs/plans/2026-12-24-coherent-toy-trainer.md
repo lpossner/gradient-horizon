@@ -322,7 +322,7 @@ Both become unused: `os` existed only for `FEMTOCHAT_INPUT_DIR`, and `Path` only
 femtochat/.venv/bin/python /tmp/femtochat-coherence/compare.py ngram.py
 ```
 
-Expected: no changes to any function or class body. The module-level diff is the four deleted assignments and the import block. **`main`, `NGramTable`, `Counts`, `vocab_size_from_bins`, `max_order_for`, `tune_lambda` and `cross_entropy` must all be absent from `changed`** — this file's arithmetic is not being touched.
+Expected: no change to any top-level function or class. The module-level diff is the four deleted assignments and the import block. **`main`, `NGramTable`, `Counts`, `vocab_size_from_bins`, `max_order_for`, `logprob`, `tune_lambda` and `cross_entropy` must all be absent from `changed`** — this file's arithmetic is not being touched.
 
 - [ ] **Step 4: Reproduce the baseline's numbers**
 

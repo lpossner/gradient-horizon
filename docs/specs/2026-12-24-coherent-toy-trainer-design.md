@@ -176,7 +176,11 @@ in the guard. Wrapping a demonstration in a function would add two lines each to
 ### `make_figures.py`
 
 - `print(f"figures written to {FIGURES_DIR}")` moves from the `__main__` guard
-  into `main()`, so the script's output no longer depends on how it was invoked.
+  into `main()`. This one is not a behaviour change: importing the module never
+  printed, and running it as a script printed the same line before and after. It
+  is for the outline — the guard is exactly one call in every script — and so
+  that `main()` reports its own result rather than leaving its last line to the
+  caller.
 - The parser is already inline in `main()`; unchanged.
 
 ## Consequences
