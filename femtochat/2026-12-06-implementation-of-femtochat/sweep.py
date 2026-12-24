@@ -61,7 +61,7 @@ def config_vocab_sizes() -> dict[str, int]:
     # fails inside torch, and that message is not the one a reader needs.
     import train
 
-    return {label: preset[0] for label, preset in train.CONFIGS.items()}
+    return {label: preset.vocab_size for label, preset in train.CONFIGS.items()}
 
 
 def effective_output_dir() -> Path:
@@ -167,7 +167,14 @@ def root_problem(run: dict, vocab_size: int, shared_size: int | None) -> str | N
     )
 
 
-def parse_args() -> argparse.Namespace:
+def main() -> None:
+    # A sweep is read from a pipe: it runs for hours and gets tee'd into a log.
+    # Buffered, its own lines would all flush at exit, landing after the output
+    # they describe. Guarded because a replaced stdout need not be a
+    # TextIOWrapper.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--include-baseline",
@@ -179,18 +186,8 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="print each run's argv and environment without spawning it",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
 
-
-def main() -> None:
-    # A sweep is read from a pipe: it runs for hours and gets tee'd into a log.
-    # Buffered, its own lines would all flush at exit, landing after the output
-    # they describe. Guarded because a replaced stdout need not be a
-    # TextIOWrapper.
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(line_buffering=True)
-
-    args = parse_args()
     check_interpreter()
     output_dir = effective_output_dir()
     sizes = config_vocab_sizes()
