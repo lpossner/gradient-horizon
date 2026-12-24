@@ -3,12 +3,24 @@
 import argparse
 import json
 import math
+import os
 from collections import Counter
+from pathlib import Path
 from typing import Self
 
-from train import DATA_DIR, load_tokens
+import numpy as np
 
 LAMBDA_CANDIDATES = (0.5, 0.7, 0.85, 0.95, 0.99, 0.999)
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+# The corpus is shared by every post and lives beside the post folders, not
+# inside one.
+INPUT_DIR = Path(os.environ.get("FEMTOCHAT_INPUT_DIR", SCRIPT_DIR.parent / "input"))
+DATA_DIR = INPUT_DIR / "TinyStories"
+
+
+def load_tokens(split: str) -> np.memmap:
+    return np.memmap(DATA_DIR / f"{split}.bin", dtype=np.uint16, mode="r")
 
 
 def _as_token_list(tokens) -> list[int]:
@@ -37,8 +49,9 @@ class NGramTable:
         if not 0.0 <= lam <= 1.0:
             raise ValueError(f"lam must be in [0, 1], got {lam}")
         # At lam 1 there is no backoff, so a history the corpus never contained
-        # leaves p at exactly zero and the log of it is undefined. ngram.py
-        # accepts this and returns an inf table; refusing beats a crash.
+        # leaves p at exactly zero and the log of it is undefined. The packed
+        # table in femtochat/_archive/scripts accepts it and returns an inf
+        # table; refusing beats a crash.
         if lam == 1.0 and order > 1:
             raise ValueError(
                 f"lam must be below 1 at order {order}, got {lam}: "
