@@ -230,7 +230,10 @@ def train(preset: RunConfig, label: str) -> None:
         f"Training {label} on {DEVICE} for {STEPS} steps"
         f" -> {OUTPUT_DIR / 'tensorboard' / label}"
     )
-    train_loss = float("nan")  # only read if the loop body never runs
+    # Only read if the loop body never runs. Bound as a tensor rather than a
+    # float so the loop can rebind it without an .item(), which would
+    # synchronise MPS on every step instead of only the logged ones.
+    loss = torch.tensor(float("nan"))
     for step in range(STEPS):
         lr = get_lr(step, STEPS, LR, min_lr)
         for group in optimizer.param_groups:
@@ -240,7 +243,6 @@ def train(preset: RunConfig, label: str) -> None:
         x, y = x.to(DEVICE), y.to(DEVICE)
         logits = model(x)
         loss = F.cross_entropy(logits.view(-1, logits.size(-1)), y.view(-1))
-        train_loss = loss.item()
 
         optimizer.zero_grad()
         loss.backward()
@@ -254,7 +256,7 @@ def train(preset: RunConfig, label: str) -> None:
                 step=step,
                 model=model,
                 writer=writer,
-                train_loss=train_loss,
+                train_loss=loss.item(),
                 grad_norm=grad_norm.item(),
                 val_x=val_x,
                 val_y=val_y,
@@ -269,7 +271,7 @@ def train(preset: RunConfig, label: str) -> None:
     torch.save(model.state_dict(), ckpt_path)
 
     final_val_loss = evaluate_loss(model, val_x, val_y)
-    print_loss_line(STEPS - 1, train_loss, final_val_loss)
+    print_loss_line(STEPS - 1, loss.item(), final_val_loss)
     print(f"Saved checkpoint to {ckpt_path}")
     writer.close()
 
