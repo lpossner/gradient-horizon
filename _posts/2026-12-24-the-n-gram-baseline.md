@@ -1,0 +1,121 @@
+---
+title: "The n-gram baseline"
+date: 2026-12-24
+categories: []
+tags: []
+description: "The n-gram language model as a simple approach for language modeling. It serves as a baseline for Femtochat."
+mermaid: true
+math: true
+---
+
+## Introduction
+This post is about the n-gram language model as a simple approach for language modeling. I will use it as a baseline for **Femtochat**'s first implementation.
+
+## The architecture of the n-gram language model
+The n-gram language model estimates the probability of a token $p(t_i \mid t_{i-n+1}, \ldots, t_{i-1})$ given a finite history of $n-1$ preceding tokens $(t_{i-n+1}, \ldots, t_{i-1})$. Shannon introduced this idea in [his 1948 paper][shannon-paper].
+
+The token probabilities $p(t_i \mid t_{i-n+1}, \ldots, t_{i-1})$ in an n-gram language model are estimated from a training corpus. The counts are stored in a lookup table, and each probability is computed by dividing the count of an n-gram by the count of its first $n-1$ tokens. The table is shown below.
+
+```mermaid
+%%{init: {'theme':'base','themeVariables':{'background':'transparent','primaryColor':'#e7ecfd','primaryTextColor':'#111827','primaryBorderColor':'#4f5fd0','lineColor':'#6b7280','titleColor':'#6b7280','edgeLabelBackground':'#ffffff','clusterBkg':'transparent','clusterBorder':'#9aa5b1'},'flowchart':{'subGraphTitleMargin':{'top':4,'bottom':26},'nodeSpacing':16,'rankSpacing':26,'padding':6}}}%%
+flowchart TB
+    classDef io    fill:#eef1f5,stroke:#9aa5b1,color:#111827
+    classDef entries fill:#ffffff,stroke:#4a5568,color:#111827
+    classDef dist  fill:#f4e8fb,stroke:#8b5cd6,stroke-width:1.5px,color:#111827
+
+    hist["history<br/>(the, cat)"]:::io
+
+    subgraph LUT["Lookup table"]
+        tbl["<span style='font-family:monospace;white-space:nowrap'><span style='background:rgb(228,246,234)'>(the, cat, sat)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;42</span><br/><span style='background:rgb(228,246,234)'>(the, cat, slept)&nbsp;&nbsp;&nbsp;31</span><br/><span style='background:rgb(228,246,234)'>(the, cat, ran)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;12</span><br/>...&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;15<br/>(the, dog, barked)&nbsp;&nbsp;51</span>"]:::entries
+    end
+
+    p["next-token distribution<br/><span style='white-space:nowrap'>sat 0.42 &middot; slept 0.31 &middot; ran 0.12 &middot; &hellip;</span>"]:::dist
+
+    hist -.->|look up| LUT
+    LUT -->|divide| p
+```
+
+## Smoothing techniques for dealing with unseen data
+The probabilities are estimated from the counts in the lookup table:
+
+$$p(t_i \mid t_{i-n+1}, \ldots, t_{i-1}) = \frac{p(t_{i-n+1}, \ldots, t_{i-1}, t_i)}{p(t_{i-n+1}, \ldots, t_{i-1})} = \frac{c(t_{i-n+1}, \ldots, t_{i-1}, t_i)}{c(t_{i-n+1}, \ldots, t_{i-1})}$$
+
+Filling the table means counting every n-gram in the training corpus. Unseen tokens or histories leave zeros in the numerator or denominator. Smoothing techniques avoid this. Chen and Goodman compare the common ones in [their 1996 paper][chen-goodman-paper]. One of them adds a constant $k$ to each count,
+
+$$p_1(t_i) = \frac{c(t_i) + k}{N + kV}$$
+
+where $N$ is the number of tokens in the corpus and $V$ the vocabulary size. Another blends the probabilities of different orders of n-gram models together,
+
+$$p_n(t_i \mid t_{i-n+1}, \ldots, t_{i-1}) = \lambda \frac{c(t_{i-n+1}, \ldots, t_i)}{c(t_{i-n+1}, \ldots, t_{i-1})} + (1 - \lambda) p_{n-1}(t_i \mid t_{i-n+2}, \ldots, t_{i-1})$$
+
+where an unseen history's maximum-likelihood term is taken as zero.
+
+## How we implement and score the model
+An implementation of an n-gram model can be found [here][ngram-source]. I tried to make the implementation educational and easy to read. The main functionality lives in the class `NGramTable`, whose two most important methods are `fit` and `logprob`.
+
+The `fit` method is shown below. We create $n$ column vectors that are shifted by $0 \ldots n-1$ positions, count the occurrences, and store them in a lookup table for all orders $1 \ldots n$.
+
+```python
+def fit(self, tokens) -> Self:
+    # zip(*slices) walks the stream once per order, one tuple per position:
+    # the whole of what this file's speed buys.
+    tokens = _as_token_list(tokens)
+    self.counts = {
+        n: Counter(zip(*(tokens[i:] for i in range(n))))
+        for n in range(1, self.order + 1)
+    }
+    return self
+```
+
+The `logprob` method is shown below. Our implementation smooths the unigram by adding a constant and interpolates every order above it, since Chen and Goodman found that this approach works best. It returns one log-probability per predicted token, and the cross entropy is computed by negating and averaging them.
+
+$$\text{cross entropy} = -\frac{1}{T} \sum_{i=1}^{T} \log p(t_i \mid t_{i-n+1}, \ldots, t_{i-1})$$
+
+$T$ counts only the positions with a full history, which is where the loop below starts. It is the same quantity the transformer in **Femtochat** minimizes as its training loss.
+
+```python
+def logprob(self, tokens) -> list[float]:
+    """log p(w_t | history), one value per position past the first window."""
+    tokens = _as_token_list(tokens)
+    if len(tokens) < self.order:
+        raise ValueError(f"need at least {self.order} tokens, got {len(tokens)}")
+
+    # The bottom of the chain, and the only level needing smoothing. V is
+    # the vocabulary's size, not the number of distinct tokens the stream
+    # happened to contain.
+    total = self.counts[1].total()
+    denominator_total = total + self.k * self.vocab_size
+
+    out = []
+    for i in range(self.order - 1, len(tokens)):
+        target = (tokens[i],)
+        p = (self.counts[1][target] + self.k) / denominator_total
+        for n in range(2, self.order + 1):
+            history = tuple(tokens[i - n + 1 : i])
+            seen = self.counts[n - 1][history]
+            # An unseen history has no maximum-likelihood estimate, so the
+            # numerator is zero -- but the lower order still loses weight.
+            p_ml = self.counts[n][history + target] / seen if seen else 0.0
+            p = self.lam * p_ml + (1.0 - self.lam) * p
+        out.append(math.log(p))
+    return out
+```
+
+## The numbers
+I fit the model on the full TinyStories train split, 42,810,972 tokens, and scored the first 40,000 validation tokens. `lam` is tuned per order on a 10% holdout slice of *train*, never on val, so the scores below are on text the counts were not built from.
+
+| order | lam | cross-entropy | perplexity |
+|---|---|---|---|
+| 1 | 1.000 | 5.0869 | 161.9 |
+| 2 | 0.999 | 3.2204 | 25.0 |
+| 3 | 0.950 | 2.5822 | 13.2 |
+| 4 | 0.700 | 2.3416 | 10.4 |
+
+The drops shrink as the history grows. Order 2 takes 5.09 nats down to 3.22, order 3 to 2.58, and order 4 to 2.34. The same sweep at a 4,000-token vocabulary lands at 2.6381. That number is not comparable to this one, because a token is a different unit at each vocabulary, and only bits per byte would put the two on one scale.
+
+## Closing and next steps
+The lookup table is what limits the model. It can only score a history it has already counted, and smoothing works around that rather than closing it. 2.34 nats per token is the number the transformer has to beat, and the next post builds that transformer.
+
+[shannon-paper]: https://people.math.harvard.edu/~ctm/home/text/others/shannon/entropy/entropy.pdf
+[chen-goodman-paper]: https://arxiv.org/pdf/cmp-lg/9606011
+[ngram-source]: https://github.com/lpossner/gradient-horizon/blob/main/femtochat/2026-12-24-the-n-gram-baseline/ngram.py
