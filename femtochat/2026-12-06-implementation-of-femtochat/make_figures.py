@@ -206,7 +206,7 @@ def main() -> None:
         "--run",
         choices=list(RUNS),
         default=None,
-        help="run to write to figures/loss.png; with no flags at all this is 'both'",
+        help="run to write to figures/loss.png; with no flags at all this is 'baseline'",
     )
     parser.add_argument(
         "--ablation",
@@ -216,14 +216,15 @@ def main() -> None:
     args = parser.parse_args()
 
     # The single-run curve is the one the post and assets/ reference under the
-    # name loss.png, so it always writes there. With no flags at all, both
+    # name loss.png, so it always writes there -- and with no flags it is the
+    # baseline, which is the run REPORT.md records. With no flags at all, both
     # figures are produced; --ablation on its own produces just the comparison.
     write_loss = args.run is not None or not args.ablation
     write_ablation = args.ablation or args.run is None
 
     os.makedirs(FIGURES_DIR, exist_ok=True)
     if write_loss:
-        loss_fig(args.run or "both")
+        loss_fig(args.run or "baseline")
     if write_ablation:
         ablation_fig()
 

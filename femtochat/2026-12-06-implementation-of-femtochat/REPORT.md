@@ -18,8 +18,8 @@ cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
 femtochat/.venv/bin/python femtochat/2026-12-06-implementation-of-femtochat/train.py
 ```
 
-The command takes no flags: every setting for this run is a constant at the top
-of `train.py`.
+The command takes no flags: `train.py`'s `--config` defaults to `baseline`, and
+every other setting for this run is a constant at the top of the file.
 
 Locally on an M1 Mac via PyTorch MPS. The corpus is the full TinyStories train
 and validation splits (200,000 stories each), tokenized once into
@@ -27,22 +27,28 @@ and validation splits (200,000 stories each), tokenized once into
 
 | Quantity | Value |
 |---|---|
-| Vocabulary size | **512** (511 words + `<unk>`) |
+| Vocabulary size | **1000** (999 words + `<unk>`) |
 | Train tokens | **42,810,972** |
 | Val tokens | **4,534,219** |
 | Steps | 10,000 |
-| Final `train/loss` (step 9999) | **3.5096** |
-| Final `val/loss` (step 9999) | **3.4451** |
-| Last logged `train/loss` (step 9975) | 3.4646 |
-| Last logged `val/loss` (step 9975) | 3.4463 |
-| Wall clock | **487 s** (8 min 7 s), exit code 0 |
+| Final `train/loss` (step 9999) | **3.8977** |
+| Final `val/loss` (step 9999) | **3.8075** |
+| Last logged `train/loss` (step 9975) | 3.8693 |
+| Last logged `val/loss` (step 9975) | 3.8108 |
+| Logged span, steps 0–9975 | **537 s** (8 min 57 s) |
 | Epochs covered | **1.914** (8192 tokens/step ÷ 42,810,972 = 5225.9 steps/epoch) |
 
-Loss starts at 6.2380 — essentially `ln 512 = 6.2383`, the uniform-distribution
-value a freshly initialized model sits at — and falls to 3.5096 train / 3.4451
-validation. The curve is a steep drop to ~3.6 over the first ~1000 steps and
-then a long plateau, which is what a model this small (`emb_dim=8`, 4 layers,
-2 heads) does: it converges early and then has nowhere left to go.
+Figures for steps 9999 come from the run's printed summary; the intermediate
+rows, and the span, are read from the TensorBoard events, which log every 25
+steps and so stop at 9975. The full 10,000-step run is slightly longer than
+537 s.
+
+Loss starts at 6.9046 — essentially `ln 1000 = 6.9078`, the uniform-distribution
+value a freshly initialized model sits at — and falls to 3.8977 train / 3.8075
+validation, a best validation loss of 3.8080 at step 9950. The curve is a steep
+drop to ~3.9 over the first ~1000 steps and then a long plateau, which is what a
+model this small (`emb_dim=8`, 4 layers, 2 heads) does: it converges early and
+then has nowhere left to go.
 
 `val/loss` sits *below* `train/loss` for the whole plateau. That is how the two
 are measured, not a generalization result: `train/loss` is one freshly sampled
@@ -59,40 +65,60 @@ every 2,000 steps. Each sample is the 4 prompt tokens plus 100 generated ones,
 marginal distribution: real words, no order.
 
 ```
-once upon a time different dog all friends bob excited ate while best over together had okay opened another trees opened little bed lost want shouted realized off please started wants for for end dress also tired â both behind frog maybe realized everywhere joe arrived delicious small jack maybe park hear open food after food kids lots stopped cold clean fun care! bag both heard you tired fast thank being being opened brave was boat herself ate best work lot bunny then someone™ adventure excited their in long angry knew â still all girl walking walking she put daddy laughed jumped
+once upon a time teeth cave out chair girl chair girl believe best red heart teeth won won such of such holding animal without wait man looked having loud cold patient excited buy work filled holding sky wind hear moved follow mary about he or pink us able food turn pile problem mum forget mittens but agreed love found move pictures far rex would late girl bottle forgot work fast pink their love woke or high where friendly children moved ladder name paper red care ll cut throw threw realized fence fly field family us frog onto throw other birthday late best best about
 ```
 
-**After step 2000** — 23 of 104 tokens are `<unk>`. The shape of a TinyStories
+**After step 2000** — 18 of 104 tokens are `<unk>`. The shape of a TinyStories
 sentence is there: `once upon a time there was a little …`, a named character,
 `one day,`, quoted dialogue, a closing beat.
 
 ```
-once upon a time there was a little <unk>, one day, i will <unk> his room. she was <unk>.," the <unk>. <unk> and she and <unk> for <unk> him. <unk>. one day, <unk> <unk> and was <unk>. they said,," <unk> for his <unk> <unk>," <unk>, he saw the <unk> <unk> and looked for a big <unk>! she saw the <unk> and <unk>. he had a <unk>. lily was so long <unk> on a big <unk> was playing. he loved to have very happy
+once upon a time, the <unk> and they ran out the girl named lily ran out. they <unk>, you can you can the bird <unk> and the <unk> and <unk> for it and <unk>." she said, lily was a new room. they said,," <unk> for his <unk>. i want to find to share the <unk> <unk> and looked by, she took a new <unk> and <unk> and <unk>. he had <unk>. they <unk> and <unk>. she were a big boy was playing. he loved to <unk> and <unk>
 ```
 
-**After step 8000** — 18 of 104 tokens are `<unk>`. Sentence structure and
-story beats (`she was so happy`, `the end`, `they loved to`) are intact; the
-content words are mostly gone.
+**After step 8000** — 10 of 104 tokens are `<unk>`. Sentence structure and story
+beats (`she was so happy`, `the end`, `they loved to`) are intact; the content
+words are mostly gone.
 
 ```
-once upon a time named one day, she heard <unk> and <unk> in <unk> was a <unk>. he were <unk>! she was so happy the end to have back to make her <unk>, â€™ s okay, he did not <unk>, <unk> and a time, but <unk> in her mom said," you can do a <unk>. she was a <unk>. he saw the <unk> <unk>., the <unk>. she learned to <unk> was sad. they <unk>. there was <unk>." they loved to <unk>. it asked
+once upon a time, one day, she was proud them. one day, it and saw a big <unk>! she was so happy the <unk> and <unk>, she was a time, â€ they was scared. he was a little girl named timmy ran at its friend and had <unk> in his mom, she was a time, <unk>. timmy did to the grass and <unk>. one day, the <unk>. she was very <unk> was sad. they was very lot of <unk>." they loved to <unk>. it was
 ```
+
+Across the five samples the `<unk>` count runs 0 → 18 → 13 → 16 → 10. It does not
+fall as loss falls, and it is not meant to: see below.
 
 ## `<unk>` is the expected result, not a bug
 
-The vocabulary is capped at 512 words while TinyStories uses roughly 1,500, so
-**13.32% of train tokens and 13.36% of validation tokens encode to `<unk>`** —
-it is the single most frequent token in both splits. The late samples run
-15–23% `<unk>` and get *more* so as loss falls (0 → 23 → 15 → 19 → 18 across
-the five samples), because when `<unk>` is the modal token in most contexts,
-emitting it is the cheapest way to reduce cross-entropy.
+The vocabulary is capped at 1000 words while the corpus uses more than 4,000 —
+the `v4000` root built for the capacity ablation still leaves 0.87% of train
+tokens as `<unk>` — so **7.61% of train tokens and 7.67% of validation tokens
+encode to `<unk>`**. That makes it the second most frequent token in both splits,
+just behind `.` at 8.16%, and ahead of `the` at 4.48%.
 
 So the samples are not readable prose, and they were not tuned to look better
 than they are. What they show is the honest result of this design: the model
 learns English *syntax* and story *shape* from a 128-token window, but the
-word-level vocabulary spends its budget on the ~511 most common words and
-throws away the rest. That is precisely why the next post in the arc replaces
-this tokenizer with BPE.
+word-level vocabulary spends its budget on the ~999 most common words and throws
+away the rest. In the roughly one context in thirteen where the true word was
+dropped, emitting `<unk>` is the cheapest way to reduce cross-entropy, which is
+why it appears at all in the later samples and why its count wanders rather than
+trending down.
+
+That is precisely why the next post in the arc replaces this tokenizer with BPE.
+
+## Provenance
+
+These numbers come from the run logged at `output/logs/train-vocab1000.log`, and
+from the TensorBoard events under `output/tensorboard/baseline/`. Both are
+gitignored.
+
+An earlier payoff run — 2026-12-21, at a 512-word vocabulary, reported here
+before the vocabulary/capacity ablation re-ran `baseline` at V=1000 on
+2026-12-22 — is no longer reproducible: its event files were replaced, so
+`make_figures.py` cannot regenerate its curve. Its log survives at
+`output/logs/train-200k-10000.log`. That run reached 3.5096 train / 3.4451
+validation, lower than the numbers above, because a smaller vocabulary makes each
+prediction an easier choice among fewer options.
 
 ## Reproducing the figure
 
@@ -101,9 +127,13 @@ femtochat/.venv/bin/python femtochat/2026-12-06-implementation-of-femtochat/make
 bash tools/sync_kaggle.sh figures
 ```
 
-`make_figures.py` reads `output/tensorboard/`, where this run's events sit (400
-points per tag, steps 0–9975 every 25). `train.py` writes every run into that
-same directory and `SummaryWriter` appends rather than overwrites, so the folder
+`make_figures.py` reads `output/tensorboard/`, where this run's events sit under
+`baseline/` (400 points per tag, steps 0–9975 every 25). With no flags it draws
+`loss.png` from the `baseline` run and `ablation.png` across all four; `--run
+<label>` and `--ablation` select them individually.
+
+`train.py` writes every run into `output/tensorboard/<config>/` and
+`SummaryWriter` appends rather than overwrites, so each of those directories
 holds one run at a time by construction: `make_figures.py` refuses to plot a
 directory holding two, since it would merge them into a single curve whose steps
 repeat and run backwards.
