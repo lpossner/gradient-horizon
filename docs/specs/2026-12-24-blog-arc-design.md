@@ -153,6 +153,12 @@ finished.
 | 3 | How big should the toy be? | `_posts/2027-01-03-how-big-should-the-toy-be.md` | `femtochat/2027-01-03-how-big-should-the-toy-be/` |
 | 4 | RoPE and overtraining | not yet | not yet |
 
+The four are not the whole series. `_posts/2026-12-23-tinystories.md`, "The
+TinyStories corpus", published 2026-12-24 in `femtochat/2026-12-23-tinystories/`,
+sits before post 1 and introduces the corpus and the word-level tokenizer. It was
+added after this design was approved, so post 2's §2 links to `tokenizer.py` there
+rather than inlining it.
+
 ### Post 1 — The n-gram baseline
 
 Small. No new runs, no new figures, one table, one inlined file.
@@ -213,7 +219,8 @@ The payoff run and an honest reckoning. Reuses `REPORT.md`'s numbers verbatim.
 1. **Introduction.** The architecture post described the model; this one trains
    it. Smallest real instance of the same architecture, so every line can be read.
 2. **The tokenizer.** A 1000-word vocabulary, `<unk>` as its one special, from
-   the 22,943 word types of TinyStories. Inlines `tokenizer.py`.
+   the 22,943 word types of TinyStories. Links to `tokenizer.py`, which the
+   TinyStories post inlines.
 3. **The model.** Inlines `model.py` — the same classical GPT-2 for reading that
    the roadmaps sanction as a post artifact rather than the trained checkpoint.
 4. **The training loop.** Constants at the top, the bins cache, the memmap, the
