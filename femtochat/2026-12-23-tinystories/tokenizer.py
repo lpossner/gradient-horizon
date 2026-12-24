@@ -11,10 +11,12 @@ UNK_TOKEN = "<unk>"
 
 # A token made up entirely of punctuation, e.g. "," or "!".
 _PUNCT_PATTERN = re.compile(r"[^\w\s]+")
+# One token per match: a run of word characters, or a single punctuation mark.
+_SPLIT_PATTERN = re.compile(r"\w+|[^\w\s]")
 
 
 def split_tokens(text: str) -> list[str]:
-    return re.findall(r"\w+|[^\w\s]", text.lower())
+    return _SPLIT_PATTERN.findall(text.lower())
 
 
 class WordTokenizer:
