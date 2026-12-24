@@ -158,8 +158,17 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    # The vocabulary the bins were built at.
-    vocab = json.loads((DATA_DIR / "vocab.json").read_text())["vocab"]
+    # The vocabulary the bins were built at. A missing file already names itself
+    # through read_text, so only the two ways a present file can fail to hold a
+    # vocabulary are caught here; both would otherwise raise without a path.
+    vocab_path = DATA_DIR / "vocab.json"
+    try:
+        vocab = json.loads(vocab_path.read_text())["vocab"]
+    except (json.JSONDecodeError, KeyError) as exc:
+        raise ValueError(
+            f"cannot read a vocabulary from {vocab_path} ({exc}); "
+            "run train.py to build the bins first"
+        ) from exc
     vocab_size = len(vocab)
     train = load_tokens("train")
     if args.fit_tokens:

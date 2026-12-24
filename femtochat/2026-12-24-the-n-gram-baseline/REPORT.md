@@ -60,13 +60,13 @@ and no longer runs in place, because it imported `DATA_DIR` and `load_tokens`
 from a `train.py` that no longer sits beside it. It is kept as the provenance of
 these numbers; the readable file is the reproduction path.
 
-The two agreed exactly on the same command when checked on 2026-12-24: all four
-cross-entropies to four decimals, and the same tuned `lam` values — 1.000, 0.999,
-0.950, 0.700. Each tuned independently on its own held-out slice, so what agrees
-is the model, not merely the arithmetic.
+The two agreed exactly on the same command when checked on 2026-12-24 at
+V=1000: all four cross-entropies to four decimals, and the same tuned `lam`
+values — 1.000, 0.999, 0.950, 0.700. Each tuned independently on its own
+held-out slice, so what agrees is the model, not merely the arithmetic.
 
 ## What is not recorded here
 
 The transformer's losses. They are in
-`femtochat/2026-12-06-implementation-of-femtochat/REPORT.md`, which is the run
+`femtochat/2026-12-27-implementation-of-femtochat/REPORT.md`, which is the run
 record for the vocabulary and capacity ablation.

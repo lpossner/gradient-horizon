@@ -1,6 +1,6 @@
 ---
 title: "Implementation of Femtochat"
-date: 2026-12-06
+date: 2026-12-27
 categories: []
 tags: []
 description: ""

@@ -5,6 +5,7 @@ import json
 import math
 import os
 import random
+import sys
 from collections.abc import Iterable
 from pathlib import Path
 from typing import NamedTuple, cast
@@ -18,6 +19,11 @@ from torch.utils.tensorboard import SummaryWriter
 
 from model import GPT, GPTConfig
 from sample import sample_now
+
+# tokenizer.py lives with the TinyStories post, which documents the corpus
+# format these bins are written in. Scripts here are run by path, so the
+# sibling folder has to go on sys.path before the import.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "2026-12-23-tinystories"))
 from tokenizer import WordTokenizer
 
 

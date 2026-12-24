@@ -15,7 +15,7 @@ measure against, and this is it.
 
 ```bash
 cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
-femtochat/.venv/bin/python femtochat/2026-12-06-implementation-of-femtochat/train.py
+femtochat/.venv/bin/python femtochat/2026-12-27-implementation-of-femtochat/train.py
 ```
 
 The command takes no flags: `train.py`'s `--config` defaults to `baseline`, and
@@ -123,7 +123,7 @@ prediction an easier choice among fewer options.
 ## Reproducing the figure
 
 ```bash
-femtochat/.venv/bin/python femtochat/2026-12-06-implementation-of-femtochat/make_figures.py
+femtochat/.venv/bin/python femtochat/2026-12-27-implementation-of-femtochat/make_figures.py
 bash tools/sync_kaggle.sh figures
 ```
 
