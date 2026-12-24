@@ -1,8 +1,11 @@
+"""The word-level tokenizer: words and single punctuation marks, the rest <unk>."""
+
 import json
 import re
 from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Self
 
 UNK_TOKEN = "<unk>"
 
@@ -27,16 +30,15 @@ class WordTokenizer:
         self.unk_id = self.token_to_id[UNK_TOKEN]
 
     @classmethod
-    def build(cls, texts: Iterable[str], vocab_size: int = 512) -> "WordTokenizer":
+    def build(cls, texts: Iterable[str], vocab_size: int = 512) -> Self:
         counts = Counter(token for text in texts for token in split_tokens(text))
-        # Descending count, ties broken alphabetically, so the vocabulary is
+        # Descending count, ties alphabetically, so the vocabulary is
         # deterministic. UNK_TOKEN is appended last, so unk_id == vocab_size - 1.
         ranked = sorted(counts, key=lambda token: (-counts[token], token))
-        vocab = ranked[: vocab_size - 1] + [UNK_TOKEN]
-        return cls(vocab)
+        return cls(ranked[: vocab_size - 1] + [UNK_TOKEN])
 
     @classmethod
-    def load(cls, path: str | Path) -> "WordTokenizer":
+    def load(cls, path: str | Path) -> Self:
         return cls(json.loads(Path(path).read_text())["vocab"])
 
     def save(self, path: str | Path) -> None:

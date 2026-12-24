@@ -22,3 +22,19 @@ dev = [
     "huggingface-hub>=1.4.1",
     "ruff>=0.16.0",
 ]
+
+# The per-post scripts import each other by bare module name (train.py's
+# `from model import GPT`), which ruff would otherwise classify by guessing from
+# the working directory: first-party from inside a post folder, third-party from
+# the repo root, so the same file sorted two different ways. Naming them pins
+# the classification to the code rather than to where ruff was launched.
+[tool.ruff.lint.isort]
+known-first-party = [
+    "make_figures",
+    "model",
+    "ngram",
+    "sample",
+    "sweep",
+    "tokenizer",
+    "train",
+]

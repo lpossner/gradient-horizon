@@ -1,11 +1,4 @@
-"""Render the toy model's loss curves from the TensorBoard event files.
-
-train.py writes each run of the vocabulary/capacity ablation into its own
-directory, output/tensorboard/<label>/, so a run is selected by label rather
-than there being a single directory to read. Each of those directories must
-still hold exactly one run, since two would be merged into a single misleading
-curve whose steps repeat and run backwards.
-"""
+"""Render the toy model's loss curves from the TensorBoard event files."""
 
 import argparse
 import os
@@ -15,11 +8,15 @@ from typing import NamedTuple
 import matplotlib
 
 matplotlib.use("Agg")
+
 import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+
 from train import CONFIGS
 
-# --- design tokens (dataviz reference palette, light mode) --------------------
+# The dataviz reference palette, light mode.
 SURFACE = "#fcfcfb"
 INK = "#0b0b0b"
 INK_2 = "#52514e"
@@ -31,8 +28,8 @@ AQUA = "#1baf7a"
 VIOLET = "#4a3aa7"
 RED = "#e34948"
 
-# Resolved from this script's own location, so it runs from anywhere: reads
-# the event files from output/ and writes the plots to output/figures/.
+# Resolved from this script's own location, so it runs from anywhere: reads the
+# event files from output/ and writes the plots to output/figures/.
 SCRIPT_DIR = Path(__file__).resolve().parent
 OUTPUT_DIR = Path(os.environ.get("FEMTOCHAT_OUTPUT_DIR", SCRIPT_DIR / "output"))
 TB = OUTPUT_DIR / "tensorboard"
@@ -46,11 +43,9 @@ class Run(NamedTuple):
     color: str
 
 
-# One ordered structure per train.CONFIGS key: label -> event subdirectory
-# under TB plus the colour that label draws in. It is the single source for
-# --run's choices, load()'s directory and the ablation figure's drawing order,
-# so a run cannot be accepted by --run while being silently dropped from the
-# comparison, and the four curves keep the same colour between redraws.
+# The single source for --run's choices, load()'s directory and the ablation
+# figure's drawing order, so a run cannot be accepted by --run while being
+# silently dropped from the comparison.
 RUNS: dict[str, Run] = {
     "baseline": Run("baseline", BLUE),
     "vocab": Run("vocab", AQUA),
@@ -59,10 +54,8 @@ RUNS: dict[str, Run] = {
 }
 
 # RUNS and train.CONFIGS are two literals naming the same run set, so assert
-# they agree at import: a config added to one alone is otherwise accepted by
+# they agree at import: a config in one alone is otherwise accepted by
 # `train.py --config` and silently missing from the figures, or vice versa.
-# Comparing the key sets (rather than rebuilding RUNS from CONFIGS) keeps the
-# per-run directory and colour, which train.py has no reason to know.
 assert set(RUNS) == set(CONFIGS), (
     "make_figures.RUNS and train.CONFIGS disagree: "
     f"only in RUNS: {sorted(set(RUNS) - set(CONFIGS))}; "
@@ -70,14 +63,12 @@ assert set(RUNS) == set(CONFIGS), (
 )
 
 
-def load(label: str) -> dict:
+def load(label: str) -> dict[str, tuple[list[int], list[float]]]:
     """Every scalar tag in one run, as step/value lists."""
     path = TB / RUNS[label].directory
-    # SummaryWriter appends a new event file per run rather than overwriting
-    # one, and EventAccumulator merges every file in the directory -- so two
-    # runs here would be plotted as a single curve whose steps repeat and run
-    # backwards. A directory with none is a run that has not happened yet.
-    # Neither is something to plot, and neither fails loudly on its own.
+    # SummaryWriter appends rather than overwrites, and EventAccumulator merges
+    # every file in the directory, so two runs here would be plotted as a single
+    # curve whose steps repeat and run backwards.
     events = sorted(path.glob("events.out.tfevents.*"))
     if not events:
         raise FileNotFoundError(
@@ -98,7 +89,7 @@ def load(label: str) -> dict:
     }
 
 
-def style(ax, title):
+def style(ax: Axes, title: str) -> None:
     ax.set_title(title, color=INK, fontsize=11, pad=9)
     ax.set_xlabel("step", color=INK_2, fontsize=9)
     ax.tick_params(colors=MUTED, labelsize=8)
@@ -111,7 +102,7 @@ def style(ax, title):
     ax.set_axisbelow(True)
 
 
-def finish(fig, series_count):
+def finish(fig: Figure, series_count: int) -> None:
     """Title row + one legend row under it, then trim the layout."""
     fig.legend(
         *fig.axes[0].get_legend_handles_labels(),
@@ -125,20 +116,22 @@ def finish(fig, series_count):
     fig.tight_layout(rect=[0, 0, 1, 0.86])
 
 
-def panel(ax, title, log=False, val=False):
+def panel(ax: Axes, title: str, log: bool = False, val: bool = False) -> None:
     style(ax, title)
     if log:
         ax.set_yscale("log")
-    ax.set_ylabel(("validation loss" if val else title.split(" (")[0].lower()), color=INK_2, fontsize=9)
+    ax.set_ylabel(
+        ("validation loss" if val else title.split(" (")[0].lower()),
+        color=INK_2,
+        fontsize=9,
+    )
 
 
-def label_ends(ax, entries):
+def label_ends(ax: Axes, entries: list[tuple[str, int, float, str]]) -> None:
     """Name each curve's final value at its own end, in its own colour.
 
-    A label sits at the x its curve actually reached, so a run stopped early is
-    not given the value it never got to. Curves that converge on the same
-    plateau would overprint their labels, so each is pushed up in data space
-    until it clears the one below; the x-limit is widened to make room.
+    Curves that converge on the same plateau would overprint their labels, so
+    each is pushed up in data space until it clears the one below.
     """
     x0, x1 = ax.get_xlim()
     y0, y1 = ax.get_ylim()
@@ -146,19 +139,19 @@ def label_ends(ax, entries):
     placed = []
     for label, x, y, color in sorted(entries, key=lambda entry: entry[2]):
         top = y
-        # Walk the already-placed labels: each one pushes this label up just
-        # enough to clear it. A monotonic pass rather than a while loop, since
-        # comparing a subtracted difference to gap can round and never settle.
+        # A monotonic pass rather than a while loop, since comparing a
+        # subtracted difference to gap can round and never settle.
         for previous in placed:
-            if top < previous + gap:
-                top = previous + gap
+            top = max(top, previous + gap)
         placed.append(top)
-        ax.text(x, top, f" {label} {y:.2f}", color=color, fontsize=8, va="center", ha="left")
+        ax.text(
+            x, top, f" {label} {y:.2f}", color=color, fontsize=8, va="center", ha="left"
+        )
     ax.set_xlim(x0, x1 + (x1 - x0) * 0.18)
     ax.set_ylim(y0, max(y1, placed[-1] + gap * 0.6))
 
 
-def loss_fig(label):
+def loss_fig(label: str) -> None:
     """The published single-run curve: train and validation loss for one run."""
     data = load(label)
     fig, ax = plt.subplots(figsize=(7.5, 4.2), facecolor=SURFACE)
@@ -184,14 +177,21 @@ def loss_fig(label):
     print(f"read {TB / RUNS[label].directory}")
 
 
-def ablation_fig():
+def ablation_fig() -> None:
     """Every run's validation loss on one linear axis, in RUNS order."""
     fig, ax = plt.subplots(figsize=(7.5, 4.2), facecolor=SURFACE)
     panel(ax, "Validation loss", val=True)
     entries = []
     for label, run in RUNS.items():
         steps, vals = load(label)["val/loss"]
-        ax.plot(steps, vals, color=run.color, linewidth=1.7, label=label, solid_capstyle="round")
+        ax.plot(
+            steps,
+            vals,
+            color=run.color,
+            linewidth=1.7,
+            label=label,
+            solid_capstyle="round",
+        )
         entries.append((label, steps[-1], vals[-1], run.color))
     label_ends(ax, entries)
     finish(fig, len(RUNS))
@@ -200,7 +200,7 @@ def ablation_fig():
     print(f"read {len(RUNS)} runs under {TB}: " + ", ".join(RUNS))
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="Render the toy model's loss curves.")
     parser.add_argument(
         "--run",

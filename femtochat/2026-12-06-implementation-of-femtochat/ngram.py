@@ -1,15 +1,4 @@
-"""An n-gram count table: the baseline the transformer has to beat.
-
-For order n it estimates p(w_t | w_{t-n+1..t-1}) by counting how often that
-history was followed by that word. No parameters to train, no gradients, and
-no notion that two words might be similar — but it is exact where the
-transformer is approximate, and at this model size it wins.
-
-Reads the same tokenized bins train.py trains on, so its cross-entropy is
-directly comparable to the transformer's val/loss. Both are nats per token.
-
-    femtochat/.venv/bin/python femtochat/2026-12-06-implementation-of-femtochat/ngram.py --sweep
-"""
+"""An n-gram count table: the baseline the transformer has to beat."""
 
 import argparse
 import json
@@ -25,13 +14,7 @@ DATA_DIR = INPUT_DIR / "TinyStories"
 
 
 def vocab_size_from_bins() -> int:
-    """The vocabulary the bins in DATA_DIR were built at.
-
-    Keys are packed as base-V numerals, so the table's arithmetic only works
-    if it uses the same V the tokens were encoded with. train.py's prepare()
-    writes vocab.json beside train.bin/val.bin, so reading it back is the only
-    way to know that V rather than guessing it.
-    """
+    """The vocabulary the bins in DATA_DIR were built at."""
     path = DATA_DIR / "vocab.json"
     if not path.exists():
         raise FileNotFoundError(
@@ -41,22 +24,12 @@ def vocab_size_from_bins() -> int:
 
 
 def max_order_for(vocab_size: int) -> int:
-    """The largest order whose key table fits the platform integer.
-
-    The constraint is numpy's, not the key range's: ravel_multi_index refuses
-    dims whose product exceeds intp max, i.e. V**n <= 2**63 - 1 on intp=int64.
-    That binds exactly at the powers of two, and it is generous otherwise:
-    order 6 is legal to V=1448, order 5 to V=6208, order 4 to V=55108. So order
-    6 is fine at today's V=1000; only at V=4000 does the cap drop to 5.
-
-    The loop is integers on purpose: the float shortcut 63 // log2(V) rounds
-    the wrong way at a power of two, because float(2**63 - 1) rounds up to
-    2**63, leaving log2 at 63.0 and V=512 wrongly at order 7.
-    """
+    """Largest order whose key table fits numpy's intp."""
     if vocab_size < 2:
         raise ValueError(f"vocab_size must be at least 2, got {vocab_size}")
+    limit = np.iinfo(np.intp).max
     order = 0
-    while vocab_size ** (order + 1) <= 2**63 - 1:
+    while vocab_size ** (order + 1) <= limit:
         order += 1
     return order
 
@@ -76,15 +49,8 @@ class Counts(NamedTuple):
 class NGramTable:
     """Counts of every n-gram in the training split, up to `order`.
 
-    Scoring interpolates between orders rather than smoothing each one. A
-    trigram history is usually unseen, and add-k over V**3 cells would put
-    most of the mass on histories that never occurred; mixing with the order
-    below sends an unseen trigram to its bigram, and then to its unigram.
-    Only the unigram is smoothed, because nothing sits below it to catch a
-    zero.
-
-    Every order is stored the same way — sorted keys with a parallel array of
-    counts, looked up by binary search. Order 1's keys are just the token ids.
+    Scoring interpolates between orders, so an unseen n-gram backs off to the
+    order below; only the unigram is smoothed.
     """
 
     order: int
@@ -110,9 +76,7 @@ class NGramTable:
         self.tables = {}
 
     def _pack(self, *columns: np.ndarray) -> np.ndarray:
-        """Fold n token columns into one integer key per position, by reading
-        each n-gram as a base-V numeral — so comparing keys compares n-grams
-        in reading order, and one key stands in for the whole tuple."""
+        """Fold n token columns into one base-V key per position."""
         return np.ravel_multi_index(columns, dims=(self.vocab_size,) * len(columns))
 
     def _ngram_keys(self, tokens: np.ndarray, n: int) -> np.ndarray:
@@ -126,23 +90,27 @@ class NGramTable:
             # np.unique sorts, which is what lets _count binary-search.
             keys, counts = np.unique(self._ngram_keys(tokens, n), return_counts=True)
             self.tables[n] = Counts(keys, counts.astype(np.float64))
+        # logprob reads the unigram counts by token id, so a missing id would
+        # silently shift the lookup onto its neighbour's count.
+        unigram = self.tables[1]
+        if not np.array_equal(unigram.keys, np.arange(self.vocab_size)):
+            missing = np.setdiff1d(np.arange(self.vocab_size), unigram.keys)
+            raise ValueError(
+                f"training stream is missing {len(missing)} of 0..{self.vocab_size - 1} "
+                f"(first: {missing[0]}); the unigram table cannot be indexed by token id"
+            )
         return self
 
     def _count(self, n: int, keys: np.ndarray) -> np.ndarray:
         """How many times each of `keys` was seen, 0 where it never was."""
         table = self.tables[n]
         # searchsorted gives the slot a key would occupy, not whether it sits
-        # there. A seen key lands on itself; an unseen one lands on its
-        # neighbour, so the equality test is what turns position into a hit.
+        # there, so the equality test is what turns position into a hit.
         slot = np.searchsorted(table.keys, keys).clip(max=len(table.keys) - 1)
         return np.where(table.keys[slot] == keys, table.counts[slot], 0.0)
 
     def logprob(self, tokens: np.ndarray) -> np.ndarray:
-        """log p(w_t | history), one value per scored position.
-
-        Scoring starts at `order - 1`, so every order covers the same
-        positions and the interpolation below is well defined.
-        """
+        """log p(w_t | history), one value per scored position."""
         tokens = np.asarray(tokens)
         start = self.order - 1
         end = len(tokens)
@@ -150,20 +118,28 @@ class NGramTable:
             raise ValueError(f"need more than {start} tokens, got {end}")
         targets = tokens[start:]
 
-        # The bottom of the chain, and the only level needing smoothing.
-        total = self.tables[1].counts.sum()
-        p = (self._count(1, targets) + self.k) / (total + self.k * self.vocab_size)
+        # The bottom of the chain, and the only level needing smoothing. A
+        # unigram key is the token id, so its count is a direct read.
+        unigram = self.tables[1]
+        total = unigram.counts.sum()
+        p = (unigram.counts[targets] + self.k) / (total + self.k * self.vocab_size)
+        previous = unigram.counts[targets]
 
         for n in range(2, self.order + 1):
             # The n-grams ending at the scored positions, so each one's final
-            # token is that position's target. A history is the same key with
-            # that final base-V digit divided off, so the two cannot drift.
+            # token is that position's target.
             full = self._ngram_keys(tokens, n)[start - n + 1 :]
             history = full // self.vocab_size
             numerator = self._count(n, full)
-            denominator = self._count(n - 1, history)
+            # Position i's history is the (n-1)-gram the order below counted at
+            # position i - 1, so the denominators are that order's numerators
+            # shifted along; only the first has to be searched for.
+            denominator = np.empty(len(numerator))
+            denominator[1:] = previous[:-1]
+            denominator[0] = self._count(n - 1, history[:1])[0]
+            previous = numerator
             # An unseen history has no maximum-likelihood estimate; the lower
-            # order then carries the prediction alone.
+            # order carries the prediction alone.
             seen = denominator > 0
             p_ml = np.divide(
                 numerator, denominator, out=np.zeros(len(full)), where=seen
@@ -177,21 +153,13 @@ class NGramTable:
         return float(-self.logprob(tokens).mean())
 
 
-# The interpolation weight is the one hyperparameter that matters, and the
-# right value falls as order rises: a bigram context is almost always seen
-# and wants no backoff, a 4-gram context usually is not.
 LAMBDA_CANDIDATES = (0.5, 0.7, 0.85, 0.95, 0.99, 0.999)
 
 
 def tune_lambda(
     order: int, train: np.ndarray, holdout_frac: float, k: float, vocab_size: int
 ) -> float:
-    """The interpolation weight that scores best on a held-out slice of *train*.
-
-    Tuning on val would be choosing the baseline's number after seeing the
-    answer, so the last `holdout_frac` of train is held back and val is not
-    touched until the final score.
-    """
+    """The interpolation weight that scores best on a held-out slice of *train*."""
     cut = int(len(train) * (1.0 - holdout_frac))
     table = NGramTable(order, k=k, vocab_size=vocab_size).fit(train[:cut])
     holdout = train[cut:]
@@ -269,8 +237,8 @@ def main() -> None:
         ce = table.cross_entropy(scored)
         print(f"{order:>5}  {lam:>6.3f}  {ce:>13.4f}  {np.exp(ce):>10.1f}")
 
-    # Only print a comparison when one is handed in, so the script never asserts
-    # a figure from some earlier run as if it were this one's.
+    # Only printed when handed in, so this never asserts an earlier run's figure
+    # as if it were this one's.
     if args.compare is not None:
         print(
             f"\nfor comparison, the transformer reached val/loss "

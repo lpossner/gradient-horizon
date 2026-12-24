@@ -1,3 +1,5 @@
+"""The toy GPT: a hand-written transformer decoder over torch's own layers."""
+
 import math
 from dataclasses import dataclass
 
@@ -19,6 +21,15 @@ class GPTConfig:
 
 
 class MultiHeadAttention(nn.Module):
+    dim_out: int
+    num_heads: int
+    head_dim: int
+    W_query: nn.Linear
+    W_key: nn.Linear
+    W_value: nn.Linear
+    out_proj: nn.Linear
+    dropout: nn.Dropout
+
     def __init__(
         self,
         dim_in: int,  # I
@@ -43,11 +54,11 @@ class MultiHeadAttention(nn.Module):
     def forward(self, x: Tensor) -> Tensor:
         batch_size, num_tokens, _ = x.shape
 
-        # Project input [B, T, I] -> [B, T, C] for all heads
+        # [B, T, I] -> [B, T, C] for all heads, then split into heads
         keys = self.W_key(x)
         queries = self.W_query(x)
         values = self.W_value(x)
-        # [B, T, C] -> [B, T, H, C/H], with H = num_heads and C/H = head_dim
+        # [B, T, C] -> [B, T, H, C/H], with C/H = head_dim
         keys = keys.reshape(batch_size, num_tokens, self.num_heads, self.head_dim)
         queries = queries.reshape(batch_size, num_tokens, self.num_heads, self.head_dim)
         values = values.reshape(batch_size, num_tokens, self.num_heads, self.head_dim)
@@ -56,28 +67,27 @@ class MultiHeadAttention(nn.Module):
         queries = queries.transpose(1, 2)
         values = values.transpose(1, 2)
 
-        # Compute scaled dot-product attention scores: [B, H, T, T]
+        # Scaled dot-product attention with a causal mask: [B, H, T, T]
         attn_scores = (queries @ keys.transpose(-2, -1)) / math.sqrt(self.head_dim)
-        # Causal mask as upper triangular matrix without main diagonal
         causal_mask = torch.triu(
             torch.ones(num_tokens, num_tokens, dtype=torch.bool, device=x.device),
             diagonal=1,
         )
-        # Causal masking by setting masked logits to -inf
         attn_scores = attn_scores.masked_fill(causal_mask, float("-inf"))
-        # Normalize scores to probabilities and apply attention dropout: [B, H, T, T]
         attn_weights = self.dropout(torch.softmax(attn_scores, dim=-1))
 
-        # [B, H, T, T] @ [B, H, T, C/H] -> [B, H, T, C/H] -> [B, T, H, C/H]
+        # [B, H, T, T] @ [B, H, T, C/H] -> [B, T, H, C/H] -> [B, T, C]
         out_embeds = (attn_weights @ values).transpose(1, 2)
-        # [B, T, H, C/H] -> [B, T, C]
         out_embeds = out_embeds.reshape(batch_size, num_tokens, self.dim_out)
-        out_embeds = self.out_proj(out_embeds)
 
-        return out_embeds
+        return self.out_proj(out_embeds)
 
 
 class LayerNorm(nn.Module):
+    eps: float
+    scale: nn.Parameter
+    shift: nn.Parameter
+
     def __init__(self, emb_dim: int) -> None:
         super().__init__()
         self.eps = 1e-5
@@ -92,9 +102,6 @@ class LayerNorm(nn.Module):
 
 
 class GELU(nn.Module):
-    def __init__(self) -> None:
-        super().__init__()
-
     def forward(self, x: Tensor) -> Tensor:
         return (
             0.5
@@ -172,14 +179,14 @@ class GPT(nn.Module):
 
         self.final_norm = LayerNorm(config.emb_dim)
         self.out_head = nn.Linear(config.emb_dim, config.vocab_size, bias=False)
-        # Weight tying: the output projection shares weights with the input embedding
+        # Weight tying: the output projection shares the embedding's weights.
         self.out_head.weight = self.tok_emb.weight
 
         self.apply(self._init_weights)
         self._apply_residual_scale_init(blocks)
 
     def _init_weights(self, module: nn.Module) -> None:
-        # Out_head.weight is tok_emb.weight (tied), so it is already initialized
+        # Tied to tok_emb.weight, so already initialized by the time this runs.
         if module is self.out_head:
             return
         if isinstance(module, (nn.Linear, nn.Embedding)):
@@ -203,9 +210,8 @@ class GPT(nn.Module):
         x = self.drop_emb(x)
         x = self.trf_blocks(x)
         x = self.final_norm(x)
-        logits = self.out_head(x)
 
-        return logits
+        return self.out_head(x)
 
 
 if __name__ == "__main__":
