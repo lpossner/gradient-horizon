@@ -7,7 +7,7 @@ import os
 import random
 from collections.abc import Iterable
 from pathlib import Path
-from typing import cast
+from typing import NamedTuple, cast
 
 import numpy as np
 import torch
@@ -20,14 +20,22 @@ from model import GPT, GPTConfig
 from sample import sample_now
 from tokenizer import WordTokenizer
 
-# The four runs of the ablation, as (vocab_size, emb_dim, n_heads, n_layers).
-# Everything else about a run is a constant below. "baseline" is the run
-# REPORT.md records, the reference the other three are measured against.
-CONFIGS: dict[str, tuple[int, int, int, int]] = {
-    "baseline": (1_000, 8, 2, 4),
-    "vocab": (4_000, 8, 2, 4),
-    "params": (1_000, 128, 8, 6),
-    "both": (4_000, 128, 8, 6),
+
+class RunConfig(NamedTuple):
+    vocab_size: int
+    emb_dim: int
+    n_heads: int
+    n_layers: int
+
+
+# The four runs of the ablation. Everything else about a run is a constant
+# below. "baseline" is the run REPORT.md records, the reference the other three
+# are measured against.
+CONFIGS: dict[str, RunConfig] = {
+    "baseline": RunConfig(vocab_size=1_000, emb_dim=8, n_heads=2, n_layers=4),
+    "vocab": RunConfig(vocab_size=4_000, emb_dim=8, n_heads=2, n_layers=4),
+    "params": RunConfig(vocab_size=1_000, emb_dim=128, n_heads=8, n_layers=6),
+    "both": RunConfig(vocab_size=4_000, emb_dim=128, n_heads=8, n_layers=6),
 }
 
 MAX_STORIES = 200_000
@@ -73,8 +81,8 @@ def _encode(tokenizer: WordTokenizer, texts: Iterable[str]) -> np.ndarray:
     return np.concatenate(chunks)
 
 
-def prepare(preset: tuple[int, int, int, int]) -> WordTokenizer:
-    vocab_size = preset[0]
+def prepare(preset: RunConfig) -> WordTokenizer:
+    vocab_size = preset.vocab_size
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     vocab_path = DATA_DIR / "vocab.json"
     train_path = DATA_DIR / "train.bin"
@@ -133,7 +141,7 @@ def prepare(preset: tuple[int, int, int, int]) -> WordTokenizer:
     return tokenizer
 
 
-def load_tokens(split: str) -> np.ndarray:
+def load_tokens(split: str) -> np.memmap:
     return np.memmap(DATA_DIR / f"{split}.bin", dtype=np.uint16, mode="r")
 
 
@@ -146,14 +154,13 @@ def get_batch(split: str, batch_size: int, ctx_len: int) -> tuple[Tensor, Tensor
     return torch.from_numpy(x.astype(np.int64)), torch.from_numpy(y.astype(np.int64))
 
 
-def build_model(preset: tuple[int, int, int, int]) -> GPT:
-    vocab_size, emb_dim, n_heads, n_layers = preset
+def build_model(preset: RunConfig) -> GPT:
     config = GPTConfig(
-        vocab_size=vocab_size,
+        vocab_size=preset.vocab_size,
         ctx_len=CTX_LEN,
-        emb_dim=emb_dim,
-        n_heads=n_heads,
-        n_layers=n_layers,
+        emb_dim=preset.emb_dim,
+        n_heads=preset.n_heads,
+        n_layers=preset.n_layers,
         drop_rate=DROP_RATE,
     )
     return GPT(config).to(DEVICE)
@@ -199,22 +206,7 @@ def log_step(
         print_loss_line(step, train_loss, val_loss)
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Train one run of the ablation.")
-    parser.add_argument(
-        "--config",
-        choices=list(CONFIGS),
-        default="baseline",
-        help="which ablation run to train; writes to output/tensorboard/<config>/",
-    )
-    return parser
-
-
-def parse_args() -> argparse.Namespace:
-    return build_parser().parse_args()
-
-
-def train(preset: tuple[int, int, int, int], label: str) -> None:
+def train(preset: RunConfig, label: str) -> None:
     torch.manual_seed(SEED)
     np.random.seed(SEED)
     random.seed(SEED)
@@ -282,8 +274,20 @@ def train(preset: tuple[int, int, int, int], label: str) -> None:
     writer.close()
 
 
-if __name__ == "__main__":
-    args = parse_args()
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Train one run of the ablation.")
+    parser.add_argument(
+        "--config",
+        choices=list(CONFIGS),
+        default="baseline",
+        help="which ablation run to train; writes to output/tensorboard/<config>/",
+    )
+    args = parser.parse_args()
+
     preset = CONFIGS[args.config]
     prepare(preset)
     train(preset, args.config)
+
+
+if __name__ == "__main__":
+    main()
