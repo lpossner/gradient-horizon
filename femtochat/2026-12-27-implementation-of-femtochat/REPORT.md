@@ -55,6 +55,27 @@ are measured, not a generalization result: `train/loss` is one freshly sampled
 batch with dropout active, `val/loss` a single fixed batch evaluated in
 `eval()` mode with dropout off. So there is no overfitting signal here.
 
+## The four runs of the ablation
+
+The ablation's four runs, all 10,000 steps on the same corpus, one setting changed
+per run against `baseline`. `make_figures.py --ablation` draws all four validation
+curves to `output/figures/ablation.png`; `loss.png` is `baseline` alone.
+
+| label | vocabulary | dim/heads/layers | parameters | val/loss |
+|---|---|---|---|---|
+| `baseline` | 1000 | 8/2/4 | 12,528 | 3.8075 |
+| `vocab` | 4000 | 8/2/4 | 36,528 | 4.1814 |
+| `params` | 1000 | 128/8/6 | 1,334,272 | 1.9338 |
+| `both` | 4000 | 128/8/6 | 1,718,272 | 2.0918 |
+
+Capacity alone buys 1.87 nats at a fixed vocabulary (3.8075 → 1.9338). Vocabulary
+alone makes the loss worse (3.8075 → 4.1814), and mostly because the unit moves
+underneath it. The n-gram count table goes 2.3416 → 2.6381 as V goes 1000 → 4000
+with nothing trained at all
+(`femtochat/2026-12-24-the-n-gram-baseline/REPORT.md`). Both together land worse
+than `params` alone, 2.0918 against 1.9338, so the 3,000 extra embedding rows do
+not earn their parameters at this size.
+
 ## Samples
 
 Printed from the fixed prompt `Once upon a time` (temperature 0.8, top-k 40)
@@ -111,6 +132,14 @@ That is precisely why the next post in the arc replaces this tokenizer with BPE.
 These numbers come from the run logged at `output/logs/train-vocab1000.log`, and
 from the TensorBoard events under `output/tensorboard/baseline/`. Both are
 gitignored.
+
+The other three runs were spawned by `sweep.py`, which runs each as its own
+`train.py --config <label>`, and they are recorded in gitignored logs too:
+`output/logs/sweep-20261223-000841.log` holds `vocab` and the start of `params`,
+and `output/logs/sweep-resume-20261223-103803.log` holds `params` from its restart
+through the end of `both`. `params` was interrupted early in its first attempt,
+whose orphaned events are in `output/killed-runs/`; the run the table quotes is the
+one the resume log ends at step 9999.
 
 An earlier payoff run — 2026-12-21, at a 512-word vocabulary, reported here
 before the vocabulary/capacity ablation re-ran `baseline` at V=1000 on
