@@ -36,6 +36,14 @@ class NGramTable:
             raise ValueError(f"order must be at least 1, got {order}")
         if not 0.0 <= lam <= 1.0:
             raise ValueError(f"lam must be in [0, 1], got {lam}")
+        # At lam 1 there is no backoff, so a history the corpus never contained
+        # leaves p at exactly zero and the log of it is undefined. ngram.py
+        # accepts this and returns an inf table; refusing beats a crash.
+        if lam == 1.0 and order > 1:
+            raise ValueError(
+                f"lam must be below 1 at order {order}, got {lam}: "
+                "an unseen history would have probability zero"
+            )
         self.order = order
         self.lam = lam
         self.k = k

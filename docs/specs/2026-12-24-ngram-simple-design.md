@@ -74,10 +74,22 @@ For the unigram, add-k smoothing, the only level that has it:
 $$p_1(w) = \frac{c(w) + k}{N + kV}$$
 
 For $n = 2 \ldots \text{order}$, interpolate the maximum-likelihood estimate with
-the order below, and let the lower order carry the prediction alone when the
-history was never seen ($c(h) = 0$, so its estimate is undefined):
+the order below:
 
 $$p_n(w \mid h) = \lambda \frac{c(hw)}{c(h)} + (1 - \lambda)\, p_{n-1}(w \mid h')$$
+
+When the history was never seen the ratio is undefined and is taken as zero, so
+the lower order carries the prediction — but $p$ is **still** weighted by
+$(1 - \lambda)$. Reading `ngram.py:133`'s comment ("the lower order carries the
+prediction alone") as licence to leave $p$ unscaled is a different model: it
+differs from the recorded numbers by up to 1.88 nats at order 4 and would not
+reproduce `2.3416`. The code follows `ngram.py:138`, which is what produced the
+numbers; the comment there is what is inaccurate.
+
+$\lambda = 1$ at any order above 1 is refused rather than evaluated: with no
+backoff an unseen history has probability exactly zero and its logarithm is
+undefined. `ngram.py` accepts it and returns an `inf` table; refusing beats
+crashing on `math domain error`.
 
 `logprob` returns $\log p$ at each position from `order - 1` onward;
 `cross_entropy` is the mean of its negation.
@@ -105,9 +117,9 @@ for i in range(order - 1, len(tokens)):
     p = (counts[1][(tokens[i],)] + k) / (total + k * vocab_size)
     for n in range(2, order + 1):
         history = tuple(tokens[i - n + 1: i])
-        denominator = counts[n - 1][history]
-        if denominator:
-            p = lam * counts[n][history + (tokens[i],)] / denominator + (1 - lam) * p
+        seen = counts[n - 1][history]
+        p_ml = counts[n][history + (tokens[i],)] / seen if seen else 0.0
+        p = lam * p_ml + (1 - lam) * p
     out.append(log(p))
 ```
 
