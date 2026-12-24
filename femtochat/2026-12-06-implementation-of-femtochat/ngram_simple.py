@@ -1,8 +1,12 @@
 """An n-gram count table written to be read: plain counters over tuple keys."""
 
+import argparse
+import json
 import math
 from collections import Counter
 from typing import Self
+
+from train import DATA_DIR, load_tokens
 
 LAMBDA_CANDIDATES = (0.5, 0.7, 0.85, 0.95, 0.99, 0.999)
 
@@ -78,3 +82,90 @@ class NGramTable:
         """Mean negative log-probability, in nats per token."""
         scores = self.logprob(tokens)
         return -sum(scores) / len(scores)
+
+
+def tune_lambda(
+    order: int, train, holdout_frac: float, k: float, vocab_size: int
+) -> float:
+    """The interpolation weight that scores best on a held-out slice of *train*."""
+    cut = int(len(train) * (1.0 - holdout_frac))
+    table = NGramTable(order, k=k, vocab_size=vocab_size).fit(train[:cut])
+    holdout = train[cut:]
+
+    def score(lam: float) -> float:
+        table.lam = lam
+        return table.cross_entropy(holdout)
+
+    return min(LAMBDA_CANDIDATES, key=score)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Score a readable n-gram table on TinyStories."
+    )
+    parser.add_argument("--order", type=int, default=3, help="n-gram order")
+    parser.add_argument(
+        "--lam",
+        type=float,
+        default=None,
+        help="interpolation weight; tuned on a train holdout if omitted",
+    )
+    parser.add_argument(
+        "--holdout",
+        type=float,
+        default=0.1,
+        help="fraction of train held back to tune --lam",
+    )
+    parser.add_argument(
+        "--k", type=float, default=0.1, help="add-k smoothing at the unigram level"
+    )
+    parser.add_argument("--split", default="val", help="which split to score")
+    parser.add_argument(
+        "--max-tokens",
+        type=int,
+        default=None,
+        help="cap the scored stream (for quick runs)",
+    )
+    parser.add_argument(
+        "--fit-tokens",
+        type=int,
+        default=None,
+        help="cap the fitted stream; default is the whole train split",
+    )
+    parser.add_argument(
+        "--sweep", action="store_true", help="score every order from 1 to --order"
+    )
+    args = parser.parse_args()
+
+    # The vocabulary the bins were built at.
+    vocab = json.loads((DATA_DIR / "vocab.json").read_text())["vocab"]
+    vocab_size = len(vocab)
+    train = load_tokens("train")
+    if args.fit_tokens:
+        train = train[: args.fit_tokens]
+    scored = load_tokens(args.split)
+    if args.max_tokens:
+        scored = scored[: args.max_tokens]
+
+    orders = range(1, args.order + 1) if args.sweep else [args.order]
+    print(f"bins {DATA_DIR}")
+    print(
+        f"fitted on train ({len(train):,} tokens), "
+        f"scored on {args.split} ({len(scored):,} tokens)"
+    )
+    print(f"vocabulary size {vocab_size}, k={args.k}\n")
+    print(f"{'order':>5}  {'lam':>6}  {'cross-entropy':>13}  {'perplexity':>10}")
+    for order in orders:
+        if args.lam is not None:
+            lam = args.lam
+        elif order == 1:
+            lam = 1.0  # nothing below the unigram to interpolate with
+        else:
+            lam = tune_lambda(order, train, args.holdout, args.k, vocab_size)
+        table = NGramTable(order, lam=lam, k=args.k, vocab_size=vocab_size).fit(train)
+        ce = table.cross_entropy(scored)
+        print(f"{order:>5}  {lam:>6.3f}  {ce:>13.4f}  {math.exp(ce):>10.1f}")
+
+
+if __name__ == "__main__":
+    main()
