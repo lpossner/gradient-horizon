@@ -2,15 +2,11 @@
 
 import argparse
 import json
-import os
-from pathlib import Path
 from typing import NamedTuple, Self
 
 import numpy as np
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-INPUT_DIR = Path(os.environ.get("FEMTOCHAT_INPUT_DIR", SCRIPT_DIR.parent / "input"))
-DATA_DIR = INPUT_DIR / "TinyStories"
+from train import DATA_DIR, load_tokens
 
 
 def vocab_size_from_bins() -> int:
@@ -32,11 +28,6 @@ def max_order_for(vocab_size: int) -> int:
     while vocab_size ** (order + 1) <= limit:
         order += 1
     return order
-
-
-def load_tokens(split: str) -> np.memmap:
-    """The tokenized split as a uint16 memmap, the same file train.py reads."""
-    return np.memmap(DATA_DIR / f"{split}.bin", dtype=np.uint16, mode="r")
 
 
 class Counts(NamedTuple):
