@@ -18,7 +18,7 @@ As with most modern LLMs, **Femtochat** is based on the Transformer architecture
 
 Inside a block, the embeddings pass through an attention layer that computes how much each token attends to the others and updates the representations using that context. Comparing tokens within one sequence gives self-attention, while comparing tokens across two sequences gives cross-attention.
 
-The updated embeddings then pass through a feed-forward layer that processes each token position separately. Residual connections and layer normalization help keep training stable, with layer norm placed before each sub-block in the diagram below. The original Transformer placed layer norm after each sub-block instead; later models, GPT-2 among them, moved it in front, and **Femtochat** follows them.
+The updated embeddings then pass through a feed-forward layer that processes each token position separately. Residual connections and layer normalization help keep training stable, with layer norm placed before each sub-block in the diagram below. Each sub-block also contains a dropout layer, which randomly sets part of the activations to zero during training to mitigate overfitting. The original Transformer placed layer norm after each sub-block instead; later models, GPT-2 among them, moved it in front, and **Femtochat** follows them.
 
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'background':'transparent','primaryColor':'#e7ecfd','primaryTextColor':'#111827','primaryBorderColor':'#4f5fd0','lineColor':'#6b7280','titleColor':'#6b7280','clusterBkg':'transparent','clusterBorder':'#9aa5b1'},'flowchart':{'subGraphTitleMargin':{'top':4,'bottom':26},'nodeSpacing':16,'rankSpacing':26,'padding':6}}}%%
@@ -26,6 +26,7 @@ flowchart TB
     classDef io      fill:#eef1f5,stroke:#9aa5b1,color:#111827
     classDef compute fill:#e7ecfd,stroke:#4f5fd0,stroke-width:1.5px,color:#111827
     classDef norm    fill:#e4f6ea,stroke:#3f9e5e,color:#111827
+    classDef dropout fill:#fdeae8,stroke:#bf5b52,color:#111827
     classDef plus    fill:#ffffff,stroke:#4a5568,stroke-width:1.5px,color:#111827
 
     subgraph BLK["Transformer block"]
@@ -33,12 +34,14 @@ flowchart TB
         xin("x"):::io
         ln1("Layer norm"):::norm
         att("Multi-head<br/>self-attention"):::compute
+        dr1("Dropout"):::dropout
         a1(("<span style='font-size:1.6em;line-height:1'>+</span>")):::plus
         ln2("Layer norm"):::norm
         ff("Feed-forward<br/>layer"):::compute
+        dr2("Dropout"):::dropout
         a2(("<span style='font-size:1.6em;line-height:1'>+</span>")):::plus
         yout("y"):::io
-        xin --> ln1 --> att --> a1 --> ln2 --> ff --> a2
+        xin --> ln1 --> att --> dr1 --> a1 --> ln2 --> ff --> dr2 --> a2
         xin -.-> a1
         a1 -.-> a2
         a2 --> yout
@@ -68,7 +71,7 @@ flowchart TB
         direction TB
         ei["Input tokens<br/>source sequence"]:::io
         ee["Input embedding<br/>+ positional encoding"]:::embed
-        eb("Transformer block"):::block
+        eb("Transformer block × N<br/>self-attention"):::block
         eo["encoder output"]:::io
         ei --> ee --> eb --> eo
     end
