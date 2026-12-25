@@ -23,7 +23,8 @@ every other setting for this run is a constant at the top of the file.
 
 Locally on an M1 Mac via PyTorch MPS. The corpus is the full TinyStories train
 and validation splits (200,000 stories each), tokenized once into
-`input/TinyStories/{train,val}.bin` (uint16) and memmapped on every later run.
+`input/tinystories-dataset/{train,val}.bin` (uint16) and memmapped on every
+later run.
 
 | Quantity | Value |
 |---|---|

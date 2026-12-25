@@ -30,7 +30,7 @@ straight into `Path(...)` with no resolution, exactly as `train.py` does, so a
 relative value would resolve against the caller's working directory rather than
 the script's.
 
-## V=1000 — `femtochat/input/TinyStories`
+## V=1000 — `femtochat/input/tinystories-dataset`
 
 | order | lam | cross-entropy | perplexity |
 |---|---|---|---|
@@ -39,7 +39,7 @@ the script's.
 | 3 | 0.950 | 2.5822 | 13.2 |
 | 4 | 0.700 | 2.3416 | 10.4 |
 
-## V=4000 — `femtochat/input/v4000/TinyStories`
+## V=4000 — `femtochat/input/v4000/tinystories-dataset`
 
 | order | lam | cross-entropy | perplexity |
 |---|---|---|---|

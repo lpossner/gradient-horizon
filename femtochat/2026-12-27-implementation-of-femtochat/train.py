@@ -61,7 +61,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 # inside one; output is per-post and stays where the script is.
 INPUT_DIR = Path(os.environ.get("FEMTOCHAT_INPUT_DIR", SCRIPT_DIR.parent / "input"))
 OUTPUT_DIR = Path(os.environ.get("FEMTOCHAT_OUTPUT_DIR", SCRIPT_DIR / "output"))
-DATA_DIR = INPUT_DIR / "TinyStories"
+DATA_DIR = INPUT_DIR / "tinystories-dataset"
 
 DEVICE = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
 

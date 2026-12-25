@@ -16,7 +16,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 # The corpus is shared by every post and lives beside the post folders, not
 # inside one.
 INPUT_DIR = Path(os.environ.get("FEMTOCHAT_INPUT_DIR", SCRIPT_DIR.parent / "input"))
-DATA_DIR = INPUT_DIR / "TinyStories"
+DATA_DIR = INPUT_DIR / "tinystories-dataset"
 
 
 def load_tokens(split: str) -> np.memmap:

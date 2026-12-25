@@ -19,7 +19,7 @@ OUTPUT_DIR = POST_DIR / "output"
 VENV_ROOT = REPO_ROOT / "femtochat" / ".venv"
 
 # V=1000 and V=4000 cannot share bins, so each vocabulary gets its own root.
-# FEMTOCHAT_INPUT_DIR is the PARENT of TinyStories -- train.py appends the name.
+# FEMTOCHAT_INPUT_DIR is the PARENT of tinystories-dataset -- train.py appends the name.
 RUNS: list[dict] = [
     {"label": "baseline", "input_dir": INPUT_ROOT},
     {"label": "vocab", "input_dir": INPUT_ROOT / "v4000"},
@@ -107,7 +107,7 @@ def recorded_vocab_size(root: Path) -> int | None:
     truncate it while vocab.json sits intact, and a check that raised there
     would hard-stop the sweep on the very crash it is meant to survive.
     """
-    corpus_dir = root / "TinyStories"
+    corpus_dir = root / "tinystories-dataset"
     meta_path = corpus_dir / "meta.json"
     if meta_path.exists():
         try:
@@ -143,7 +143,7 @@ def root_problem(run: dict, vocab_size: int, shared_size: int | None) -> str | N
         return None
     if found == vocab_size:
         return None
-    corpus_dir = input_dir / "TinyStories"
+    corpus_dir = input_dir / "tinystories-dataset"
     # The V=1000 configs share INPUT_ROOT, so a size that already lives there
     # has no v{n} sibling to move to; naming one would send a reader in search
     # of a root no config uses.
@@ -254,7 +254,7 @@ def main() -> None:
             # The parent root and the DATA_DIR train.py derives from it, since
             # the second is the path a wrong first one corrupts.
             print(f"input root:  {run['input_dir']}")
-            print(f"corpus:      {run['input_dir'] / 'TinyStories'}")
+            print(f"corpus:      {run['input_dir'] / 'tinystories-dataset'}")
             print(f"writes:      {output_dir / 'tensorboard' / label}")
             print(f"checkpoint:  {output_dir / f'{label}.pt'}")
         return
