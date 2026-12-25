@@ -40,11 +40,11 @@ The probabilities are estimated from the counts in the lookup table:
 
 $$p(t_i \mid t_{i-n+1}, \ldots, t_{i-1}) = \frac{p(t_{i-n+1}, \ldots, t_{i-1}, t_i)}{p(t_{i-n+1}, \ldots, t_{i-1})} = \frac{c(t_{i-n+1}, \ldots, t_{i-1}, t_i)}{c(t_{i-n+1}, \ldots, t_{i-1})}$$
 
-Filling the table means counting every n-gram in the training corpus. Unseen tokens or histories leave zeros in the numerator or denominator. Smoothing techniques avoid this. Chen and Goodman compare the common ones in [their 1996 paper][chen-goodman-paper]. One of them adds a constant $k$ to each count,
+Filling the table means counting every n-gram in the training corpus. Unseen tokens or histories leave zeros in the numerator or denominator. Smoothing techniques avoid this. Chen and Goodman compare the common ones in [their 1996 paper][chen-goodman-paper]. One of them adds a constant $k$ to each count:
 
 $$p_1(t_i) = \frac{c(t_i) + k}{N + kV}$$
 
-where $N$ is the number of tokens in the corpus and $V$ the vocabulary size. Another blends the probabilities of different orders of n-gram models together,
+where $N$ is the number of tokens in the corpus and $V$ the vocabulary size. Another blends the probabilities of different orders of n-gram models together:
 
 $$p_n(t_i \mid t_{i-n+1}, \ldots, t_{i-1}) = \lambda \frac{c(t_{i-n+1}, \ldots, t_i)}{c(t_{i-n+1}, \ldots, t_{i-1})} + (1 - \lambda) p_{n-1}(t_i \mid t_{i-n+2}, \ldots, t_{i-1})$$
 
@@ -67,11 +67,15 @@ def fit(self, tokens) -> Self:
     return self
 ```
 
-The `logprob` method is shown below. Our implementation smooths the unigram by adding a constant and interpolates every order above it, since Chen and Goodman found that this approach works best. It returns one log-probability per predicted token, and the cross entropy is computed by negating and averaging them.
+The `logprob` method is shown below. Our implementation smooths the unigram by adding a constant and interpolates every order above it, since Chen and Goodman found that this approach works best. It returns one log-probability per predicted token. The cross-entropy can be computed by negating and averaging them:
 
-$$\text{cross entropy} = -\frac{1}{T} \sum_{i=1}^{T} \log p(t_i \mid t_{i-n+1}, \ldots, t_{i-1})$$
+$$\text{Cross-Entropy} = -\frac{1}{T} \sum_{i=1}^{T} \log p(t_i \mid t_{i-n+1}, \ldots, t_{i-1})$$
 
-$T$ counts only the positions with a full history, which is where the loop below starts. It is the same quantity the transformer in **Femtochat** minimizes as its training loss.
+$T$ counts only the positions with a full history, which is where the loop below starts. It is the same quantity the transformer in **Femtochat** minimizes as its training loss. The cross-entropy is the average negative log-probability the model assigns to the token that actually came next. Perplexity is the exponential of the cross-entropy:
+
+$$\text{Perplexity} = \exp(\text{Cross-Entropy})$$
+
+It is the size of the uniform distribution the model is equivalent to. This means the model is as uncertain as if it were choosing uniformly from a number of $\text{Perplexity}$ elements.
 
 ```python
 def logprob(self, tokens) -> list[float]:
@@ -102,19 +106,21 @@ def logprob(self, tokens) -> list[float]:
 ```
 
 ## The numbers
-I fit the model on the full TinyStories train split, 42,810,972 tokens, and scored the first 40,000 validation tokens. `lam` is tuned per order on a 10% holdout slice of *train*, never on val, so the scores below are on text the counts were not built from.
+I fit the model on the full TinyStories train split and scored on a fraction of the evaluation tokens for vocabulary sizes of 1,000 and 4,000. The hyperparameter `lam` is tuned per order on a 10% holdout slice of the train split. The vocabulary sizes, orders, tuned `lam`, and the corresponding cross-entropy and perplexity are shown in the table below.
 
-| order | lam | cross-entropy | perplexity |
-|---|---|---|---|
-| 1 | 1.000 | 5.0869 | 161.9 |
-| 2 | 0.999 | 3.2204 | 25.0 |
-| 3 | 0.950 | 2.5822 | 13.2 |
-| 4 | 0.700 | 2.3416 | 10.4 |
-
-The drops shrink as the history grows. Order 2 takes 5.09 nats down to 3.22, order 3 to 2.58, and order 4 to 2.34. The same sweep at a 4,000-token vocabulary lands at 2.6381. That number is not comparable to this one, because a token is a different unit at each vocabulary, and only bits per byte would put the two on one scale.
+| vocab | order | lam | cross-entropy | perplexity |
+|---|---|---|---|---|
+| 1,000 | 1 | 1.000 | 5.0869 | 161.9 |
+| 1,000 | 2 | 0.999 | 3.2204 | 25.0 |
+| 1,000 | 3 | 0.950 | 2.5822 | 13.2 |
+| 1,000 | 4 | 0.700 | 2.3416 | 10.4 |
+| 4,000 | 1 | 1.000 | 5.5626 | 260.5 |
+| 4,000 | 2 | 0.990 | 3.5213 | 33.8 |
+| 4,000 | 3 | 0.850 | 2.8457 | 17.2 |
+| 4,000 | 4 | 0.700 | 2.6381 | 14.0 |
 
 ## Closing and next steps
-The lookup table is what limits the model. It can only score a history it has already counted, and smoothing works around that rather than closing it. 2.34 nats per token is the number the transformer has to beat, and the next post builds that transformer.
+At order 4 the n-gram model scores 2.3416 cross-entropy and 10.4 perplexity at a vocabulary of 1,000, and 2.6381 and 14.0 at 4,000. We will compare these numbers with the first iteration of the **Femtochat** transformer in a later post.
 
 [shannon-paper]: https://people.math.harvard.edu/~ctm/home/text/others/shannon/entropy/entropy.pdf
 [chen-goodman-paper]: https://arxiv.org/pdf/cmp-lg/9606011
