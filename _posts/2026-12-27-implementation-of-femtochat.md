@@ -12,11 +12,11 @@ math: true
 
 ## Attention block
 
-An attention block consists of a multi-head-attention block and a feed-forward layer, both with dropout layer, a layer norm and a skip-connection, shown in REFERENCE TO FIGURE IN THE FIRST POST.
+An attention block consists of a multi-head attention block and a feed-forward layer, both with a dropout layer, a layer norm and a skip-connection, shown in the architecture post's [transformer block diagram][arch-block].
 
-The dropout layer randomly sets the values of an input tensor to zero during training to mitigate overfitting. The layer norm normalizes the values of an input tensor to zero mean and and unifom variance to stabilize training. The skip-connection ensures non-vanishing gradients by letting tensors flow parallel to the other processing steps.
+The dropout layer randomly sets the values of an input tensor to zero during training to mitigate overfitting. The layer norm normalizes the values of an input tensor to zero mean and unit variance to stabilize training. The skip-connection mitigates vanishing gradients by letting tensors flow parallel to the other processing steps.
 
-The multi-head-attention block ensures that token embeddings transform with repect of the given token history which is called context and the feed-forward layer makes sure that the transformer learns expressive features for each token embedding separately.
+The multi-head attention block ensures that token embeddings transform with respect to the given token history which is called the context and the feed-forward layer makes sure that the transformer learns expressive features for each token embedding separately.
 
 ```python
 def forward(self, x: Tensor) -> Tensor:
@@ -76,13 +76,6 @@ attn_scores = attn_scores.masked_fill(causal_mask, float("-inf"))
 Pre-norm. The norm sits inside the residual, and there are two adds per block,
 which the architecture post's block diagram already shows.
 -->
-
-```python
-def forward(self, x: Tensor) -> Tensor:
-    x = x + self.drop_attn(self.attn(self.norm_attn(x)))
-    x = x + self.drop_ff(self.ff(self.norm_ff(x)))
-    return x
-```
 
 ### Tied embeddings
 
@@ -340,6 +333,7 @@ wrong, or is it just small? Post 3 answers with Chinchilla and the vocabulary
 scaling law.
 -->
 
+[arch-block]: {% post_url 2026-11-15-architecture-of-femtochat %}#starting-point-for-language-models-transformer-architecture
 [tokenizer-source]: https://github.com/lpossner/gradient-horizon/blob/main/femtochat/2026-12-23-tinystories/tokenizer.py
 [model-source]: https://github.com/lpossner/gradient-horizon/blob/main/femtochat/2026-12-27-implementation-of-femtochat/model.py
 [train-source]: https://github.com/lpossner/gradient-horizon/blob/main/femtochat/2026-12-27-implementation-of-femtochat/train.py
