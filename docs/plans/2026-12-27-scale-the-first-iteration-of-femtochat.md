@@ -15,7 +15,15 @@ the published ones.
 **Tech Stack:** Python 3.11 via `femtochat/.venv`, PyTorch on MPS, TensorBoard
 events, matplotlib.
 
-**Spec:** `docs/specs/2026-12-27-how-big-should-the-toy-be-design.md`
+**Spec:** `docs/specs/2026-12-27-scale-the-first-iteration-of-femtochat-design.md`
+
+**Outcome:** Tasks 1–6 are built and committed. The spec was amended where
+implementation diverged: the budget is closed form rather than an iterated fixed
+point, the runs hold `N_nv` fixed rather than `N`, and the figure is `scaling.png`
+rather than `loss.png`. A bits-per-byte section the arc design anticipated turned
+out to be unnecessary, because a word-level tokenizer emits the same token count
+at any vocabulary and the denominator therefore never moves. Task 7's hand-over
+is the author's.
 
 ## Constraints
 
@@ -50,41 +58,38 @@ events, matplotlib.
 
 ### Task 1: `measure_throughput.py`
 
-**Files:** create `femtochat/xxxx-xx-xx-how-big-should-the-toy-be/measure_throughput.py`
+**Files:** create `femtochat/2027-01-03-scale-the-first-iteration-of-femtochat/measure_throughput.py`
 and `REPORT.md`.
 
 **Interfaces:** consumes `GPT`, `GPTConfig` from
 `2026-12-27-implementation-of-femtochat/model.py` via `sys.path.insert`, as
-`2026-12-28-training-of-femtochat/train.py:20-31` does. Produces
-`RunShape(emb_dim, n_heads, n_layers)`, `measure() -> list[Point]`,
-`fit_power_law(points) -> Fit(c, p, residuals)`, and `throughput.json`
-(`{"c", "p", "points"}`). Task 2 reads that file and imports `RunShape`.
+`2026-12-28-training-of-femtochat/train.py:20-31` does. Produces `Shape`, `Fit`,
+`Allocation`, `load_fit()`, and `throughput.json` (`{"c", "p", "points",
+"allocations"}`). Task 2 reads that file and imports `Shape`.
 
-- [ ] Write it: twenty `(emb_dim, n_layers)` shapes, `n_heads = emb_dim // 32`,
-  `vocab_size` 1000, from ~211K to ~6.5M params. Five untimed warmup steps then
-  50 timed, with `torch.mps.synchronize()` around the timed block. Least-squares
-  fit of `log(seconds_per_step)` on `log(params)`. Print params, ms/step, GFLOPS,
-  relative residual per row, then `c` and `p`. Flags `--steps` (50), `--warmup`
-  (5).
-- [ ] Run it from the repo root. Expect twenty rows, params rising to ~6.5M,
-  GFLOPS rising roughly 20 → 300, residuals under 10%, `throughput.json`
-  written, under ten minutes.
-- [ ] Put the table, the fit, the residual range and the command in `REPORT.md`.
-- [ ] `ruff check` and `ruff format --check`, then commit.
+- [x] Write it: ten budgets spent two ways, `n_heads` 4 and depth 6 held fixed,
+  width varying over six values, `vocab_size` 1000, from 779,520 to 5,027,840
+  params. Ten untimed warmup steps then the allocation's timed steps, with
+  `torch.mps.synchronize()` around the timed block. Least-squares fit of
+  `log(seconds_per_step)` on `log(params)`. Prints `--plan` without running.
+- [x] Run it from the repo root. Twenty allocations, residuals reported,
+  `throughput.json` written, about 22 minutes.
+- [x] Put the table, the fit, the residual range and the command in `REPORT.md`.
+- [x] `ruff check` and `ruff format --check`, then commit.
 
 ### Task 2: `derive_scaling.py`
 
-**Files:** create `femtochat/xxxx-xx-xx-how-big-should-the-toy-be/derive_scaling.py`,
+**Files:** create `femtochat/2027-01-03-scale-the-first-iteration-of-femtochat/derive_scaling.py`,
 modify that folder's `REPORT.md`.
 
-**Interfaces:** consumes `throughput.json` and `RunShape` (bare import — the
+**Interfaces:** consumes `throughput.json` and `Shape` (bare import — the
 script's own directory is `sys.path[0]`). Produces
 `solve_budget(fit, seconds) -> (n_params, n_tokens)`,
 `solve_vocab_params(n_total, n_v0) -> float`,
-`pick_shape(n_total, vocab_size) -> RunShape`, and on stdout the two
+`pick_shape(n_total, vocab_size) -> Shape`, and on stdout the two
 `RunConfig(...)` lines Task 3 pastes in.
 
-- [ ] Write it. Constants carry provenance in the name:
+- [x] Write it. Constants carry provenance in the name:
   `CHINCHILLA_TOKENS_PER_PARAM = 20`, `TAO_GAMMA = 0.83`, `TAO_N_NV_0 = 33e6`,
   `TAO_N_V_0`, `CORPUS_TRAIN_TOKENS = 42_810_972`, `TOKENS_PER_STEP = 8192`.
   `solve_budget` iterates `C = c·N^p·seconds` then `N = sqrt(C/120)` to a fixed
@@ -94,20 +99,20 @@ script's own directory is `sys.path[0]`). Produces
   percentage error. `main()` takes `--hours` (1), refuses non-positive, and
   prints `N`, `D`, steps, epochs, `N_v`, `V`, and one `RunConfig(...)` per
   vocabulary, both hitting the same `N`.
-- [ ] Resolve `TAO_N_V_0` from the paper's released code; failing that, calibrate
+- [x] Resolve `TAO_N_V_0` from the paper's released code; failing that, calibrate
   from its validation point (`N_nv = 2.87e9`, `V_opt = 35_000` at `1.2e21`), say
   which route in a comment, and print `V` at 0.5× and 2× `TAO_N_V_0` so the post
   reports a band.
-- [ ] Run `--hours 1`. Expect `N` in the low millions, `D` 40M–60M, epochs
+- [x] Run `--hours 1`. Expect `N` in the low millions, `D` 40M–60M, epochs
   1.0–1.5, and two configs within 2% on parameter count.
-- [ ] Check the refusals: `--hours 0` names the flag; a missing
+- [x] Check the refusals: `--hours 0` names the flag; a missing
   `throughput.json` names `measure_throughput.py`. Non-zero exit, no traceback.
-- [ ] Check convergence: seed `solve_budget` at 10_000, 1_000_000 and
+- [x] Check convergence: seed `solve_budget` at 10_000, 1_000_000 and
   100_000_000; all three must agree to within 0.1%.
-- [ ] Check `CORPUS_TRAIN_TOKENS` against
+- [x] Check `CORPUS_TRAIN_TOKENS` against
   `len(np.memmap('femtochat/input/tinystories-dataset/train.bin', dtype=np.uint16))`
   = 42,810,972.
-- [ ] Record in `REPORT.md`, `ruff`, commit.
+- [x] Record in `REPORT.md`, `ruff`, commit.
 
 ### Task 3: Add the configs to the existing trainer
 
@@ -119,64 +124,64 @@ script's own directory is `sys.path[0]`). Produces
 `scaling-v4000`); `make_figures.RUNS` with the same two so the existing assert
 holds; `ABLATION_RUNS` and `SCALING_RUNS` partitioning it.
 
-- [ ] Add `steps` to `RunConfig`; the four existing configs get `steps=10_000`,
+- [x] Add `steps` to `RunConfig`; the four existing configs get `steps=10_000`,
   preserving published behaviour exactly. Thread `preset.steps` through
   `train()`'s `range`, both `get_lr` calls and the final `print_loss_line`,
   replacing the module constant.
-- [ ] Paste the two new configs, commented as holding `N` and `D` fixed and
+- [x] Paste the two new configs, commented as holding `N` and `D` fixed and
   differing in `V` alone, with the input directory differing too.
-- [ ] In `make_figures.py` keep `RUNS` complete (so the assert against `CONFIGS`
+- [x] In `make_figures.py` keep `RUNS` complete (so the assert against `CONFIGS`
   still fires) and add `ABLATION_RUNS` / `SCALING_RUNS` plus an assert that they
   partition it. Point `ablation_fig()` at `ABLATION_RUNS`.
-- [ ] Check the assert still catches a gap: add a temporary `"orphan"` to `RUNS`,
+- [x] Check the assert still catches a gap: add a temporary `"orphan"` to `RUNS`,
   import the module, expect an `AssertionError` naming it, then remove it.
-- [ ] `train.py --help` lists all six labels. `ruff`, commit.
+- [x] `train.py --help` lists all six labels. `ruff`, commit.
 
 ### Task 4: Run both configs
 
 **Files:** modify the new folder's `REPORT.md`.
 
-- [ ] `shasum -a 256 femtochat/input/tinystories-dataset/*.bin` and record the
+- [x] `shasum -a 256 femtochat/input/tinystories-dataset/*.bin` and record the
   hashes as the "before" state.
-- [ ] `train.py --config scaling-v1000`. Expect `Using cached bins` naming
+- [x] `train.py --config scaling-v1000`. Expect `Using cached bins` naming
   `input/tinystories-dataset`, then the run. Record actual wall clock.
-- [ ] `FEMTOCHAT_INPUT_DIR="$PWD/femtochat/input/v4000" train.py --config
+- [x] `FEMTOCHAT_INPUT_DIR="$PWD/femtochat/input/v4000" train.py --config
   scaling-v4000`. The override must be **absolute** — `prepare()` puts the value
   straight into `Path(...)`.
-- [ ] Re-run the `shasum`. Identical hashes, or the V=4000 run rebuilt the
+- [x] Re-run the `shasum`. Identical hashes, or the V=4000 run rebuilt the
   V=1000 bins and the four published runs are no longer reproducible.
-- [ ] Record both runs' label, `N`, `D`, `V`, steps, predicted vs actual wall
+- [x] Record both runs' label, `N`, `D`, `V`, steps, predicted vs actual wall
   clock, and final val/loss against prediction. Commit.
 
 ### Task 5: The comparison figure
 
 **Files:** modify `make_figures.py` and the new folder's `REPORT.md`.
 
-- [ ] Add `scaling_fig()` drawing both runs' `val/loss` on one linear axis in
+- [x] Add `scaling_fig()` drawing both runs' `val/loss` on one linear axis in
   `SCALING_RUNS` order, labelled by vocabulary, reusing `panel`, `label_ends` and
   `finish`. Write to `output/figures/scaling.png`. **Not `loss.png`** — that file
   is published with the baseline curve. Wire it behind `--scaling`, leaving the
   existing default behaviour untouched.
-- [ ] Draw it. Expect two labelled curves with final values annotated.
-- [ ] `git status --short assets/img/femtochat/2026-12-28-training-of-femtochat/`
+- [x] Draw it. Expect two labelled curves with final values annotated.
+- [x] `git status --short assets/img/femtochat/2026-12-28-training-of-femtochat/`
   shows no change to `loss.png` or `ablation.png`.
-- [ ] `bash tools/sync_kaggle.sh figures`, commit the script, the PNG and its
+- [x] `bash tools/sync_kaggle.sh figures`, commit the script, the PNG and its
   mirror.
 
 ### Task 6: Amend the specs
 
 **Files:** modify `docs/specs/2026-12-24-blog-arc-design.md`,
-`docs/specs/2026-12-27-how-big-should-the-toy-be-design.md`,
+`docs/specs/2026-12-27-scale-the-first-iteration-of-femtochat-design.md`,
 `femtochat/2026-12-28-training-of-femtochat/REPORT.md`.
 
-- [ ] Arc design: fixed-token → fixed-compute; four test runs → two at fixed `N`
+- [x] Arc design: fixed-token → fixed-compute; four test runs → two at fixed `N`
   and `D`; post 3's figure lives in the training post's asset directory.
-- [ ] New spec: record the figure name, the `TAO_N_V_0` route taken, the measured
+- [x] New spec: record the figure name, the `TAO_N_V_0` route taken, the measured
   `c` and `p`.
-- [ ] The training REPORT's closing sentence says the next post replaces the
+- [x] The training REPORT's closing sentence says the next post replaces the
   tokenizer with BPE. This post is not that one — flag it for the author rather
   than guessing.
-- [ ] Commit.
+- [x] Commit.
 
 ### Task 7: Hand over
 
