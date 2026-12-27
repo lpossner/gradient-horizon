@@ -126,7 +126,9 @@ dropped, emitting `<unk>` is the cheapest way to reduce cross-entropy, which is
 why it appears at all in the later samples and why its count wanders rather than
 trending down.
 
-That is precisely why the next post in the arc replaces this tokenizer with BPE.
+That is precisely why a later post in the arc replaces this tokenizer with BPE.
+The post that follows this one does not: it derives the model's size from a
+compute budget, and keeps the word-level tokenizer to do it.
 
 ## Provenance
 

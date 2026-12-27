@@ -1,4 +1,4 @@
-# How big should the toy be? Deriving the next config from the scaling laws
+# Scale the first iteration of Femtochat — deriving the config from the scaling laws
 
 Date: 2026-12-27
 Status: awaiting approval
@@ -108,65 +108,89 @@ is what BPE unlocks, which is the arc's next subject.
 
 ### Measured: the machine
 
-Replaces the two-point fit the first draft of this spec used.
+Ten compute budgets, each spent two ways at the same $6ND$ — a narrow model on
+more tokens against a wide model on fewer. That pairing is both the experiment
+(equal compute, unequal wall clock) and the source of the twenty timing points.
 
-Throughput is what makes this a fixed point rather than a formula: a larger model
-buys more FLOPs per second, so the budget and the answer are simultaneous.
-$C = T(N) \cdot t$ and $N = \sqrt{C/120}$ are solved together, by iteration.
+Depth held at 6 and head count at 4, width varying over six values from 779,520
+to 5,027,840 parameters. `ctx_len` 128 and batch 64, matching the trainer, so
+8,192 tokens per step. About 22 minutes.
 
-For reference, the two-point fit this replaces gives $T(N) = 4.6984\text{e}7
-\cdot N^{0.5765}$ from 10.8 GFLOPS at 12,528 parameters and 159.6 GFLOPS at
-1,334,272. **Every number below is provisional on that fit** and is regenerated
-by the twenty-point measurement.
+The fit is $T(N) = cN^{p}$ with $c = 4.629\text{e-}4$ and $p = 0.4697$, worst
+residual **10.5%**. **The residuals are structured, not noisy**: each width
+carries a characteristic offset that reproduces across budgets, so a power law in
+$N$ is mis-specified — $N$ does not determine a model's width. Predictions carry
+~±10% generally and ~±5% at the derived config, which sits on one of the measured
+widths. The post reports the limitation rather than smoothing it.
+
+**The budget is closed form, not a fixed point.** $C = 6ND$ does not depend on
+the machine — $D$ tokens cost $6ND$ whatever the clock — so only the *time* does:
+
+$$t = \frac{D}{\text{tokens per step}} \cdot cN^{p} = \frac{20c}{8192}N^{p+1}$$
+
+An earlier draft of this spec described solving a fixed point by iteration, which
+came from treating the fit's seconds-per-step as a FLOP rate. The correction makes
+the derivation simpler without changing the answer, and the relation is still why
+throughput has to be measured: with $p$ at 0.47 rather than 1, time grows as
+$N^{1.47}$, and assuming a constant FLOP/s rate would be assuming $p = 1$ and
+would overstate the size a budget buys.
 
 | budget | $N$ | $D$ | epochs over 42.81M |
 |---|---|---|---|
-| 2 h | 4,350,695 | 87,013,901 | 2.03 |
-| **1 h** | **2,673,558** | **53,471,152** | **1.25** |
-| single-epoch ceiling (43.7 min) | 2,140,549 | 42,810,972 | 1.00 |
+| 2 h | 4,686,961 | 93,739,222 | 2.19 |
+| **1 h** | **2,923,135** | **58,462,709** | **1.37** |
+| single-epoch ceiling (37.9 min) | 2,140,549 | 42,810,972 | 1.00 |
 
-The chosen budget is **1 hour**, which lands at 1.25 epochs — a much softer
-version of the corpus problem than 2 hours, and the option taken is stated in the
-post rather than assumed.
+The two-point fit this replaced gives $N = 2{,}812{,}538$ at an hour, 4% below the
+measured answer.
+
+At the chosen **1 hour** budget the derivation wants 1.37 epochs, so the run
+repeats data. The post states that rather than hiding it.
 
 ### The twenty datapoints
 
-Twenty sizes from ~50K to ~6M parameters, each timed over a fixed, small number
-of steps after warmup, fitting $T(N) = cN^{p}$ and reporting residuals.
+Twenty allocations: ten budgets, each spent two ways. The pairs cycle through
+four width pairings — $(96, 128)$, $(128, 192)$, $(160, 224)$, $(192, 256)$ —
+each a factor of roughly two in parameters, and the budget varies across them.
 
-They are **timed step-samples, not full runs.** A full compute-optimal run at
-each of twenty sizes would cost about 5.2 hours and its largest point would *be*
-the answer, which measures the target instead of deriving it. As samples it is
-roughly five minutes: a 6M model at ctx 128 and batch 64 is under a second per
-step, and 50 steps is 40 s.
+They are **timed step-samples, not full runs.** A full compute-optimal run at each
+of twenty sizes would cost about 5.2 hours and its largest point would *be* the
+answer, which measures the target instead of deriving it.
 
-- `ctx_len` 128, batch 64 and the depth/width aspect ratio held fixed; only
-  $(d, \text{layers})$ vary. Otherwise $T$ is not a function of $N$ alone and
-  shape differences swamp the fit.
-- The sizes **bracket the derived target**, so the derivation extrapolates
-  nothing.
-- Warm up before timing, as the ablation design's benchmark did.
-- Report the residuals, since the fit is the post's only soft number.
+- Depth, head count and the depth/width ratio held fixed; only width varies.
+  Otherwise $T$ is not a function of $N$ alone and shape differences swamp the fit.
+- Widths **bracket the derived target**, so the derivation extrapolates nothing.
+- Ten warmup steps before each timed block, as the ablation design's benchmark did.
+- A floor of 20 steps per allocation, because a one-step run has no measurable
+  duration. The floor is what stops the width family at 256.
 
 ### The two runs
 
-Both spend **1 hour**, both at $D = 53{,}471{,}152$ and the same $N$, and they
-differ in **$V$ alone** — 1000 against 4000.
+Both spend about an hour, both at $D = 58{,}466{,}304$ (7,137 steps) and the same
+architecture, and they differ in **$V$ alone** — 1000 against 4000.
 
-Holding the budget fixed instead would be confounded, because $N = 12Ld^2 + Vd$
-means the two vocabularies need different $N$ for the same FLOP budget: at
-$d \approx 160$ and $L = 8$ the two land about 18% apart. That would compare
-model sizes while claiming to compare vocabularies. Fixing $N$ and $D$ instead
-makes $N_v$ go 160K → 640K with $N_{nv}$ absorbing the difference, which is
-exactly the allocation the vocabulary law makes a claim about.
+**$N_{nv}$ is held fixed, not $N$.** At $d = 192$ and $L = 6$ the non-vocabulary
+parameters are 2,654,208 in both runs; $N_v = Vd$ goes 192,000 → 768,000, so the
+total goes 2,846,208 → 3,422,208. That is the paper's own Approach 1
+methodology, which groups by $N_{nv}$ and varies $V$ within a group.
 
-The comparison is therefore a test of the law's **allocation** claim, not of two
-independently optimal runs, and the post says so.
+An earlier draft of this spec said $N$ was held fixed with $N_{nv}$ absorbing the
+difference. That is the opposite, and it would have compared two model sizes while
+claiming to compare vocabularies; it also contradicts the paper being applied.
+
+Two consequences to state rather than hide. The runs do different amounts of
+compute — 9.99e14 against 1.20e15 FLOPs — because the wider embedding is real
+capacity, which is exactly what the law is about. And their wall clocks will
+differ, so "an hour" is the budget the derivation was given, not a stopwatch.
+
+The comparison tests the law's **allocation** claim, not two independently
+optimal runs, and the post says so.
 
 `V=4000` is the right second point because the ablation already measured it: at
 1,334,272 parameters it made the loss *worse* (3.8075 → 4.1814), and the
 vocabulary law's claim is that the allocation was wrong rather than the
-vocabulary.
+vocabulary. The derived optimum of ~1,670 sits between the two, so the runs
+bracket the prediction.
 
 ## Approaches
 
@@ -189,47 +213,59 @@ buries the method, which is what the post exists to teach.
 
 | what | where |
 |---|---|
-| the throughput measurement | `femtochat/<post>/measure_throughput.py` |
-| the derivation | `femtochat/<post>/derive_scaling.py` |
-| the two runs | `femtochat/<post>/train.py` |
-| the figures | `femtochat/<post>/make_figures.py` → `output/figures/` |
-| the numbers | `femtochat/<post>/REPORT.md` |
-| the post | `_posts/<publish-date>-how-big-should-the-toy-be.md` |
+| the throughput measurement | `femtochat/2027-01-03-scale-the-first-iteration-of-femtochat/measure_throughput.py` |
+| the derivation | `femtochat/2027-01-03-.../derive_scaling.py` |
+| the fit | `femtochat/2027-01-03-.../throughput.json` |
+| the two configs | `femtochat/2026-12-28-training-of-femtochat/train.py` |
+| the figure | `femtochat/2026-12-28-training-of-femtochat/make_figures.py` → `output/figures/scaling.png` |
+| the numbers | `femtochat/2027-01-03-.../REPORT.md` |
+| the post | `_posts/2027-01-03-scale-the-first-iteration-of-femtochat.md` |
 
-`xxxx-xx-xx` until the post exists, per `CLAUDE.md`. The training post is dated
-2026-12-28, so this one is later. **No post file is created here** — the arc's
-rule is that no post carries a date until its body exists, and the author writes
-the body.
+The folder carries the post's date rather than `xxxx-xx-xx`, since the post file
+exists. The author writes the body; the opening is drafted and the rest follows
+the structure below.
 
-`train.py` is the existing `2026-12-28-training-of-femtochat/train.py` with the
-derived $N$ and $D$ added as a config, not a new trainer. Its `--config` presets
-already carry `(vocab_size, emb_dim, n_heads, n_layers)`, and the flagless
-decision that made it legible as a hand-written toy stays intact.
+**The configs go into the existing trainer, not a new one.** `RunConfig` gains a
+`steps` field, the four ablation configs keep `steps=10_000` so their published
+results are unchanged, and the two scaling configs carry the derived geometry.
+The flagless decision that made the trainer legible stays intact.
+
+**The figure lives in the training post's asset directory**, because that is
+where the runs' code and events are. The arc design explicitly allows a post to
+reference another post's figures, and this is preferable to a second copy of the
+trainer — which is the repo's "divergent copies" anti-goal.
 
 Figures follow the fixed chain: `train.py` → `output/tensorboard/<label>/` →
 `make_figures.py` → `output/figures/*.png` → `bash tools/sync_kaggle.sh figures`
 → `assets/img/femtochat/<post>/`.
+
+`make_figures.py` gains `ABLATION_RUNS` and `SCALING_RUNS` alongside `RUNS`,
+because `ablation_fig()` previously drew every entry in `RUNS` and would have put
+two more curves on a published figure. A plain run still regenerates `loss.png`
+and `ablation.png` byte for byte.
 
 ### The scripts
 
 All `__main__` scripts with paths resolved from
 `Path(__file__).resolve().parent`, per the rest of `femtochat/`.
 
-`measure_throughput.py` builds and times the twenty sizes, fits $T(N) = cN^p$,
-prints the table with residuals, and writes the fit into `REPORT.md`.
+`measure_throughput.py` schedules and times the twenty allocations, fits
+$T(N) = cN^p$, prints the table with residuals, and writes the fit to
+`throughput.json`. `--plan` prints the schedule without running it.
 
-`derive_scaling.py --hours 1` takes the fit, iterates the fixed point, applies
-$N = \sqrt{C/120}$, derives $V$, and prints the prediction table. Every constant
-carries its provenance in its name — `CHINCHILLA_TOKENS_PER_PARAM`, `TAO_GAMMA`,
-`TAO_N_NV_0` — so no number in the script is unattributed.
+`derive_scaling.py --hours 1` reads that fit, solves the budget in closed form,
+derives $V$, and prints the prediction table plus the two `RunConfig` lines. Every
+constant carries its provenance in its name — `CHINCHILLA_TOKENS_PER_PARAM`,
+`TAO_GAMMA`, `TAO_N_NV_0`, `CORPUS_TRAIN_TOKENS` — so no number in the script is
+unattributed. It refuses a non-positive `--hours` and a missing `throughput.json`
+with a message naming the fix.
 
-**$N_v^0$ is a problem.** Approach 2 needs it, and the paper states it only
-inside a figure. Two ways round it: read it off the paper's released code, or
-calibrate $\gamma$'s relation against the paper's own validation point
-($N_{nv} = 2.87$B, $V^{opt} = 35$K at $1.2\text{e}21$ FLOPs). The script records
-which was used and the post says so. If neither is recoverable, the vocabulary
-section reports $V$ as a curve over $N_v^0$ rather than a point, which is honest
-and still useful.
+**$N_v^0$ was calibrated, not read off the paper.** The paper states it only
+inside a figure. It is set to 2.64e6 from the paper's own validation point
+($N_{nv} = 2.87$B, $V^{opt} = 35$K at $d = 3072$), and the script prints $V$
+across 0.5×, 1× and 2× that value so the post reports the band — 875, 1,670,
+3,054 at $d = 192$ — rather than a single number. Every assumption in that chain
+is in a comment beside the constant.
 
 ### The post
 
@@ -251,12 +287,12 @@ Structure only. The author writes the prose.
    earns the post — why its compression half does not apply to a word-level
    tokenizer.
 5. **The prediction table.** Numbered rows, each phrased so it can lose.
-6. **The two runs.** `loss.png` with both curves on one axis, the table of final
-   val/loss against the prediction, and the verdict on each row.
+6. **The two runs.** `scaling.png` with both curves on one axis, the table of
+   final val/loss against the prediction, and the verdict on each row.
 7. **How far outside the fits we are.** Chinchilla spans 70M–16B parameters and
-   this lands at 2–5M. The vocabulary fit spans $V$ 4K–96K and was fit on BPE
-   while the toy is word-level. The throughput fit is twenty points on one
-   machine.
+   this lands at 2.9M. The vocabulary fit spans $V$ 4K–96K and was fit on BPE
+   while this tokenizer is word-level. The throughput fit is twenty allocations
+   on one machine, with residuals structured by width.
 8. **The corpus, and 1.25 epochs.** Why 1.25 is inside what repetition tolerates
    and 2.03 probably is not, with Muennighoff et al., *Scaling Data-Constrained
    Language Models* (arXiv:2305.23036) as the source — to be read before the
@@ -284,25 +320,31 @@ Structure only. The author writes the prose.
 
 ## Left to the author
 
-- The post's title. The arc's working title is "How big should the toy be?".
-- The publish date, and therefore the folder name.
+- The publish date. The file carries 2027-01-03, which is a placeholder: the post
+  grows past it, and it auto-publishes on that date if it is not moved. Renaming
+  the date renames the folder with it.
+- The prose after the opening. The author writes it.
 - Sequencing against BPE. The training post's REPORT says "the next post in the
-  arc replaces this tokenizer with BPE", and this post is not that one. Either
-  this post comes first and BPE follows, or the sentence is corrected.
-- Whether the derived config becomes the toy's new default, or stays a config
-  alongside `baseline`, `vocab`, `params` and `both`.
+  arc replaces this tokenizer with BPE", and this post is not that one.
+- Whether the derived config becomes the default, or stays a config alongside
+  `baseline`, `vocab`, `params`, `both` and the two `scaling-*`.
 
 ## Verification
 
-1. `measure_throughput.py` runs from any working directory and prints twenty rows
-   with residuals; the fit reproduces each point to within the reported error.
-2. `derive_scaling.py --hours 1` prints the table above, regenerated from the
-   measured fit rather than the provisional two-point one.
-3. The fixed point converges — a different starting $N$ gives the same answer.
+1. `measure_throughput.py` runs from any working directory and prints twenty
+   allocations with residuals; the fit reproduces each point to within the
+   reported error. `--plan` prints the schedule without running it.
+2. `derive_scaling.py --hours 1` prints the table above. It refuses `--hours 0`
+   and a missing `throughput.json`, each naming the fix.
+3. The vocabulary law's iteration converges from any seed that does not exceed
+   the total parameter count, and asserts rather than returning a bad seed.
 4. The corpus figures match a direct count of `input/tinystories-dataset/`.
-5. Both runs log the same $N$ and $D$ and differ only in $V$; `REPORT.md` records
-   each run's final val/loss against its prediction.
-6. `make_figures.py` writes `output/figures/loss.png`, `sync_kaggle.sh figures`
-   mirrors it, and the post's image path resolves.
-7. `ruff check` and `ruff format --check` pass.
-8. `bash tools/test.sh` builds and htmlproofs after the post is written.
+5. Both runs hold `emb_dim`, `n_heads`, `n_layers` and `steps` fixed and differ
+   only in `vocab_size`; `REPORT.md` records each run's final val/loss against
+   its prediction and its actual wall clock.
+6. The V=1000 bins hash identically before and after the V=4000 run.
+7. `make_figures.py --scaling` writes `output/figures/scaling.png`, leaves
+   `loss.png` and `ablation.png` untouched, `sync_kaggle.sh figures` mirrors it,
+   and the post's image path resolves.
+8. `ruff check` and `ruff format --check` pass.
+9. `bash tools/test.sh` builds and htmlproofs after the post is written.

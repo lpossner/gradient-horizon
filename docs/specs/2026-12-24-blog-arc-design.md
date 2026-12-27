@@ -16,7 +16,7 @@ Four posts, in reading order, from the code that exists today:
    later number is read against.
 2. **Implementation of Femtochat** — the hand-written toy GPT, its payoff run,
    and the fact that it loses to the count table.
-3. **How big should the toy be?** — Chinchilla and the vocabulary scaling law
+3. **Scale the first iteration of Femtochat** — Chinchilla and the vocabulary scaling law
    derive the next configs on paper, four runs test the derivations, and the two
    laws turn out to disagree about the embedding table.
 4. **RoPE and overtraining** — named here, designed later.
@@ -150,7 +150,7 @@ finished.
 |---|---|---|---|
 | 1 | The n-gram baseline | `_posts/2026-12-24-the-n-gram-baseline.md` | `femtochat/2026-12-24-the-n-gram-baseline/` |
 | 2 | Implementation of Femtochat | `_posts/2026-12-27-implementation-of-femtochat.md` | `femtochat/2026-12-27-implementation-of-femtochat/` |
-| 3 | How big should the toy be? | `_posts/2027-01-03-how-big-should-the-toy-be.md` | `femtochat/2027-01-03-how-big-should-the-toy-be/` |
+| 3 | Scale the first iteration of Femtochat | `_posts/2027-01-03-scale-the-first-iteration-of-femtochat.md` | `femtochat/2027-01-03-scale-the-first-iteration-of-femtochat/` |
 | 4 | RoPE and overtraining | not yet | not yet |
 
 The four are not the whole series. `_posts/2026-12-23-tinystories.md`, "The
@@ -242,9 +242,22 @@ The payoff run and an honest reckoning. Reuses `REPORT.md`'s numbers verbatim.
 9. **Figures.** `loss.png` alone. `ablation.png` moves to post 3, where the four
    runs are the subject.
 
-### Post 3 — How big should the toy be?
+### Post 3 — Scale the first iteration of Femtochat
 
 Prediction-first, and the arc's payoff.
+
+> **Amended 2026-12-27, and this section no longer describes what ships.** The
+> post fixes a **compute budget** rather than the token count, so it derives $N$
+> and $D$ together instead of sweeping configs against a fixed $D$. It uses
+> Chinchilla's 20-tokens-per-parameter heuristic alone rather than the band, and
+> it replaces the four configs with two runs that hold the architecture fixed and
+> vary the vocabulary. It also measures the machine first, because FLOPs are not
+> wall clock. The authoritative document is
+> `docs/specs/2026-12-27-scale-the-first-iteration-of-femtochat-design.md`.
+>
+> Its figure lives in `2026-12-28-training-of-femtochat`'s asset directory,
+> because the runs' code and events are there. The arc's own rule allows a post to
+> reference another post's figures.
 
 1. **Introduction.** Two laws, one corpus, and a question with a number for an
    answer: was the toy small because the architecture is wrong, or because it is
