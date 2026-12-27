@@ -231,6 +231,81 @@ makes throughput worth measuring at all. With $p$ at 0.47 rather than 1, time
 grows as $N^{1.47}$, and a constant-FLOP/s assumption would overstate the size an
 hour buys.
 
+## The two runs
+
+```bash
+cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
+femtochat/.venv/bin/python femtochat/2026-12-28-training-of-femtochat/train.py --config scaling-v1000
+
+# V=4000 reads the other corpus. The override must be ABSOLUTE: prepare()
+# feeds it straight into Path(...), so a relative value resolves against the
+# caller's working directory and rebuilds the V=1000 bins in place.
+FEMTOCHAT_INPUT_DIR="$PWD/femtochat/input/v4000" \
+  femtochat/.venv/bin/python femtochat/2026-12-28-training-of-femtochat/train.py --config scaling-v4000
+```
+
+Everything but the vocabulary is identical: `emb_dim=192`, `n_heads=4`,
+`n_layers=6`, 7,137 steps of 8,192 tokens, so 58,466,304 tokens each.
+
+| | V=1000 | V=4000 |
+|---|---|---|
+| Parameters | 2,846,208 | 3,422,208 |
+| Final train loss | 2.0272 | 2.1751 |
+| **Final val loss** | **1.8594** | **1.9858** |
+| Best val loss | 1.8590 (step 7000) | 1.9858 (step 7136) |
+| Wall clock | 58.0 min | 61.3 min |
+| Predicted wall clock | 59.2 min | 64.6 min |
+| Compute | 9.99e14 FLOPs | 1.20e15 FLOPs |
+
+**The prediction holds.** The vocabulary law put the optimum at ~1,670 tokens
+with a band of 875–3,054, so it called V=1000 the better of the two. V=1000 wins
+by **0.1264 nats**, and the gap narrowed over the run rather than widening
+(0.190 → 0.154 → 0.152 → 0.126 at steps 2000, 3750, 4000 and 6000).
+
+For reference: the n-gram count table scores 2.3416 at V=1000 and 2.6381 at
+V=4000, and the earlier 1,334,272-parameter run finishes at 1.9338. This run
+beats the count table by 0.482 nats and the smaller transformer by 0.074.
+
+### The comparison needs no unit conversion
+
+Bits per byte is the usual fix when comparing losses across vocabularies, because
+a larger BPE vocabulary turns the same text into fewer tokens and the denominator
+moves. **It does not move here.** A word-level tokenizer splits identically at any
+vocabulary, which this project measured directly: both roots hold 42,810,972 train
+and 4,534,219 validation tokens. The text is the same, so the byte count is the
+same, and bits per byte is `loss × tokens / bytes` with both factors fixed. It
+therefore ranks the two runs exactly as nats/token does.
+
+The vocabulary penalty is real and not an artifact of the unit. The arc design
+had pencilled in a section to compute bits per byte and re-read the verdicts in
+it; that section is unnecessary for a word-level tokenizer, which is worth saying
+because the intuition it rests on is sound for the BPE tokenizer a later post
+introduces.
+
+### What the runs cost against what was predicted
+
+Both finished faster than the fit predicted, and the V=4000 run more so:
+
+| | params | measured s/step | predicted |
+|---|---|---|---|
+| V=1000 | 2,846,208 | 0.4877 | 0.498 |
+| V=4000 | 3,422,208 | 0.5150 | 0.543 |
+
+The two runs differ only in embedding size, which is an axis the throughput sweep
+never varied. The fit says the 20% parameter increase should cost 9.0% more per
+step; it cost 5.6%. The fit over-predicts the wider-embedding penalty by about
+half, which is the residual-structure problem showing up where it matters, since
+the embedding table *is* the difference between these two runs.
+
+Both land inside the ±10% the measurement advertised, V=4000 at the edge of it.
+
+### The corpus was not damaged
+
+`shasum -a 256` over `input/tinystories-dataset/*.bin` is identical before and
+after both runs. The V=4000 run printed `Using cached bins in
+.../input/v4000/tinystories-dataset` and never touched the V=1000 corpus that the
+four published ablation runs are measured on.
+
 ## Provenance
 
 The event files are gitignored; `throughput.json` is tracked and holds the fit,
