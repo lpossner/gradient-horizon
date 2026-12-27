@@ -43,14 +43,16 @@ class Run(NamedTuple):
     color: str
 
 
-# The single source for --run's choices, load()'s directory and the ablation
-# figure's drawing order, so a run cannot be accepted by --run while being
-# silently dropped from the comparison.
+# Every run train.py can produce, so a config cannot exist in one file and not
+# the other. Which figure a run belongs to is a separate question, answered by
+# the two groups below.
 RUNS: dict[str, Run] = {
     "baseline": Run("baseline", BLUE),
     "vocab": Run("vocab", AQUA),
     "params": Run("params", VIOLET),
     "both": Run("both", RED),
+    "scaling-v1000": Run("scaling-v1000", AQUA),
+    "scaling-v4000": Run("scaling-v4000", VIOLET),
 }
 
 # RUNS and train.CONFIGS are two literals naming the same run set, so assert
@@ -60,6 +62,20 @@ assert set(RUNS) == set(CONFIGS), (
     "make_figures.RUNS and train.CONFIGS disagree: "
     f"only in RUNS: {sorted(set(RUNS) - set(CONFIGS))}; "
     f"only in CONFIGS: {sorted(set(CONFIGS) - set(RUNS))}"
+)
+
+# The four published ablation runs, and the two scaling runs. Groups rather
+# than one list because ablation_fig() draws the whole set it is given: adding
+# a run to RUNS alone would put two more curves on a published figure.
+ABLATION_RUNS: tuple[str, ...] = ("baseline", "vocab", "params", "both")
+SCALING_RUNS: tuple[str, ...] = ("scaling-v1000", "scaling-v4000")
+
+assert set(ABLATION_RUNS) | set(SCALING_RUNS) == set(RUNS), (
+    "a run belongs to no figure: "
+    f"{sorted(set(RUNS) - set(ABLATION_RUNS) - set(SCALING_RUNS))}"
+)
+assert not set(ABLATION_RUNS) & set(SCALING_RUNS), (
+    f"a run belongs to two figures: {sorted(set(ABLATION_RUNS) & set(SCALING_RUNS))}"
 )
 
 
@@ -177,12 +193,13 @@ def loss_fig(label: str) -> None:
     print(f"read {TB / RUNS[label].directory}")
 
 
-def ablation_fig() -> None:
-    """Every run's validation loss on one linear axis, in RUNS order."""
+def comparison_fig(labels: tuple[str, ...], title: str, path: Path) -> None:
+    """Several runs' validation loss on one linear axis, in the given order."""
     fig, ax = plt.subplots(figsize=(7.5, 4.2), facecolor=SURFACE)
-    panel(ax, "Validation loss", val=True)
+    panel(ax, title, val=True)
     entries = []
-    for label, run in RUNS.items():
+    for label in labels:
+        run = RUNS[label]
         steps, vals = load(label)["val/loss"]
         ax.plot(
             steps,
@@ -194,10 +211,23 @@ def ablation_fig() -> None:
         )
         entries.append((label, steps[-1], vals[-1], run.color))
     label_ends(ax, entries)
-    finish(fig, len(RUNS))
-    fig.savefig(FIGURES_DIR / "ablation.png", dpi=160, facecolor=SURFACE)
+    finish(fig, len(labels))
+    fig.savefig(path, dpi=160, facecolor=SURFACE)
     plt.close(fig)
-    print(f"read {len(RUNS)} runs under {TB}: " + ", ".join(RUNS))
+    print(f"read {len(labels)} runs under {TB}: " + ", ".join(labels))
+
+
+def ablation_fig() -> None:
+    """The published four-run comparison."""
+    comparison_fig(ABLATION_RUNS, "Validation loss", FIGURES_DIR / "ablation.png")
+
+
+def scaling_fig() -> None:
+    """The two derived configs, which differ in vocabulary alone.
+
+    A separate file from loss.png, which is published with the baseline curve.
+    """
+    comparison_fig(SCALING_RUNS, "Validation loss", FIGURES_DIR / "scaling.png")
 
 
 def main() -> None:
@@ -213,20 +243,30 @@ def main() -> None:
         action="store_true",
         help="draw the all-runs comparison to figures/ablation.png; alone, it writes only that figure",
     )
+    parser.add_argument(
+        "--scaling",
+        action="store_true",
+        help="draw the two derived configs to figures/scaling.png; alone, it writes only that figure",
+    )
     args = parser.parse_args()
 
     # The single-run curve is the one the post and assets/ reference under the
     # name loss.png, so it always writes there -- and with no flags it is the
     # baseline, which is the run REPORT.md records. With no flags at all, both
-    # figures are produced; --ablation on its own produces just the comparison.
-    write_loss = args.run is not None or not args.ablation
-    write_ablation = args.ablation or args.run is None
+    # published figures are produced; any flag narrows that to what was asked
+    # for, so naming one figure never silently rewrites another.
+    flagged = args.ablation or args.scaling or args.run is not None
+    write_loss = args.run is not None or not flagged
+    write_ablation = args.ablation or not flagged
+    write_scaling = args.scaling
 
     os.makedirs(FIGURES_DIR, exist_ok=True)
     if write_loss:
         loss_fig(args.run or "baseline")
     if write_ablation:
         ablation_fig()
+    if write_scaling:
+        scaling_fig()
 
     print(f"figures written to {FIGURES_DIR}")
 

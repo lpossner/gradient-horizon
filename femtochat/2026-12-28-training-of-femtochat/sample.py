@@ -9,13 +9,21 @@ import torch.nn.functional as F
 # model.py lives with the implementation post, which documents the architecture
 # this samples from. Scripts here are run by path, so the sibling folder has to
 # go on sys.path before the import.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "2026-12-27-implementation-of-femtochat"))
+sys.path.insert(
+    0,
+    str(
+        Path(__file__).resolve().parent.parent
+        / "2026-12-27-implementation-of-femtochat"
+    ),
+)
 from model import GPT, GPTConfig
 
 # tokenizer.py lives with the TinyStories post, which documents the corpus
 # format these bins are written in. Scripts here are run by path, so the
 # sibling folder has to go on sys.path before the import.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "2026-12-23-tinystories-dataset"))
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "2026-12-23-tinystories-dataset")
+)
 from tokenizer import WordTokenizer
 
 

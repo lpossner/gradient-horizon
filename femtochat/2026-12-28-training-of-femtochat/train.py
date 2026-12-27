@@ -20,14 +20,22 @@ from torch.utils.tensorboard import SummaryWriter
 # model.py lives with the implementation post, which documents the architecture
 # these configs instantiate. Scripts here are run by path, so the sibling folder
 # has to go on sys.path before the import.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "2026-12-27-implementation-of-femtochat"))
+sys.path.insert(
+    0,
+    str(
+        Path(__file__).resolve().parent.parent
+        / "2026-12-27-implementation-of-femtochat"
+    ),
+)
 from model import GPT, GPTConfig
 from sample import sample_now
 
 # tokenizer.py lives with the TinyStories post, which documents the corpus
 # format these bins are written in. Scripts here are run by path, so the
 # sibling folder has to go on sys.path before the import.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "2026-12-23-tinystories-dataset"))
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "2026-12-23-tinystories-dataset")
+)
 from tokenizer import WordTokenizer
 
 
@@ -36,21 +44,42 @@ class RunConfig(NamedTuple):
     emb_dim: int
     n_heads: int
     n_layers: int
+    steps: int
 
 
-# The four runs of the ablation. Everything else about a run is a constant
-# below. "baseline" is the run REPORT.md records, the reference the other three
-# are measured against.
+# The four runs of the ablation, then the two scaling runs. Everything else
+# about a run is a constant below. "baseline" is the run REPORT.md records, the
+# reference the other three are measured against.
 CONFIGS: dict[str, RunConfig] = {
-    "baseline": RunConfig(vocab_size=1_000, emb_dim=8, n_heads=2, n_layers=4),
-    "vocab": RunConfig(vocab_size=4_000, emb_dim=8, n_heads=2, n_layers=4),
-    "params": RunConfig(vocab_size=1_000, emb_dim=128, n_heads=8, n_layers=6),
-    "both": RunConfig(vocab_size=4_000, emb_dim=128, n_heads=8, n_layers=6),
+    "baseline": RunConfig(
+        vocab_size=1_000, emb_dim=8, n_heads=2, n_layers=4, steps=10_000
+    ),
+    "vocab": RunConfig(
+        vocab_size=4_000, emb_dim=8, n_heads=2, n_layers=4, steps=10_000
+    ),
+    "params": RunConfig(
+        vocab_size=1_000, emb_dim=128, n_heads=8, n_layers=6, steps=10_000
+    ),
+    "both": RunConfig(
+        vocab_size=4_000, emb_dim=128, n_heads=8, n_layers=6, steps=10_000
+    ),
+    # Derived in 2027-01-03-scale-the-first-iteration-of-femtochat: an hour of
+    # this machine buys 2,923,135 parameters and 58,462,709 tokens. The two runs
+    # hold everything but the vocabulary fixed, so they differ in one thing.
+    #
+    # They read different input directories. V=4000 needs
+    # FEMTOCHAT_INPUT_DIR=.../femtochat/input/v4000, or prepare() rebuilds the
+    # V=1000 bins in place and the four runs above stop being reproducible.
+    "scaling-v1000": RunConfig(
+        vocab_size=1_000, emb_dim=192, n_heads=4, n_layers=6, steps=7_137
+    ),
+    "scaling-v4000": RunConfig(
+        vocab_size=4_000, emb_dim=192, n_heads=4, n_layers=6, steps=7_137
+    ),
 }
 
 MAX_STORIES = 200_000
 
-STEPS = 10_000
 BATCH_SIZE = 64
 LR = 3e-3
 SAMPLE_EVERY = 2_000
@@ -237,15 +266,15 @@ def train(preset: RunConfig, label: str) -> None:
     val_x, val_y = val_x.to(DEVICE), val_y.to(DEVICE)
 
     print(
-        f"Training {label} on {DEVICE} for {STEPS} steps"
+        f"Training {label} on {DEVICE} for {preset.steps} steps"
         f" -> {OUTPUT_DIR / 'tensorboard' / label}"
     )
     # Only read if the loop body never runs. Bound as a tensor rather than a
     # float so the loop can rebind it without an .item(), which would
     # synchronise MPS on every step instead of only the logged ones.
     loss = torch.tensor(float("nan"))
-    for step in range(STEPS):
-        lr = get_lr(step, STEPS, LR, min_lr)
+    for step in range(preset.steps):
+        lr = get_lr(step, preset.steps, LR, min_lr)
         for group in optimizer.param_groups:
             group["lr"] = lr
 
@@ -281,7 +310,7 @@ def train(preset: RunConfig, label: str) -> None:
     torch.save(model.state_dict(), ckpt_path)
 
     final_val_loss = evaluate_loss(model, val_x, val_y)
-    print_loss_line(STEPS - 1, loss.item(), final_val_loss)
+    print_loss_line(preset.steps - 1, loss.item(), final_val_loss)
     print(f"Saved checkpoint to {ckpt_path}")
     writer.close()
 
