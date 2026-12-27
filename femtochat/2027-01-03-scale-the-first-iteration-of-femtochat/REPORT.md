@@ -1,9 +1,11 @@
 # femtochat: what an hour of MPS compute is worth
 
-The post's first movement. A compute budget in FLOPs is not a wall-clock budget,
-so before anything can be derived from a time goal, the machine has to be
-measured. This file records that measurement, the fit it produces, and the two
-designs it replaced.
+A compute budget in FLOPs is not a wall-clock budget, so before anything can be
+derived from a time goal, the machine has to be measured. This file records that
+measurement and the fit it produces, the derivation built on it, and the two runs
+that test the derivation. It also records the three designs and one calculation
+that were discarded on the way, because a number whose alternatives are invisible
+is a number nobody can check.
 
 ## The command
 
@@ -82,7 +84,7 @@ the scale.
 seconds_per_step = 4.628960e-04 * params^0.4697
 ```
 
-Worst residual 10.50%, over twenty points spanning 6.4× in parameters.
+Worst residual 10.50%, over twenty allocations spanning 6.4× in parameters.
 
 **The residuals are not noise, and this is the measurement's most important
 result.** They cluster by width:
@@ -110,18 +112,6 @@ post is for.
 Repeatability, independent of the fit: the same width timed at different budgets
 agrees to within about 5%. `d=192` gave 282.1, 282.0, 282.3 and 296.5, 298.1;
 `d=128` gave 203.9, 199.9, 201.1, 191.9, 199.1, 199.0.
-
-## What an hour buys
-
-Solving the fixed point with the fit above, `N = 2,923,135` parameters and
-`D = 58,462,709` tokens, or 1.37 epochs over the corpus's 42,810,972. That is
-**provisional** — `derive_scaling.py` performs the derivation properly, including
-the vocabulary law. It is recorded here only because it is the number the
-measurement exists to produce.
-
-Note the epoch count. At an hour the derivation wants more tokens than the corpus
-holds, so the run either repeats data or the budget drops to the ~44-minute
-single-epoch ceiling.
 
 ## Two designs this replaced
 
@@ -167,6 +157,10 @@ $C = 120N^2$ and the size follows from the budget alone. **58.5M tokens is 1.37
 epochs, so the hour wants more tokens than the corpus holds.** The run repeats
 data, and the post says so.
 
+The largest single-epoch budget this corpus supports is **37.9 minutes**, which
+buys 2,140,549 parameters. The derivation does not take that option; it states
+the cost of the hour it was given instead.
+
 ### The size of the vocabulary
 
 The vocabulary law's Approach 2 gives $N_v^{opt} = N_v^0 (N_{nv}/33\text{e}6)^{0.83}$,
@@ -195,7 +189,7 @@ the two runs bracket the prediction rather than testing it at a single point. Th
 band is wide enough (875–3,054) that only the 4,000 end is clearly outside it,
 which is what makes the comparison falsifiable at all.
 
-### The two runs
+### The shape
 
 `pick_shape` searches only width, because depth and head count are the family the
 throughput was measured on and staying inside it keeps the fit's error near the
@@ -308,6 +302,6 @@ four published ablation runs are measured on.
 
 ## Provenance
 
-The event files are gitignored; `throughput.json` is tracked and holds the fit,
-the twenty points, and the schedule that produced them. Every number above comes
-from it.
+The event files are gitignored. `throughput.json` is tracked and holds the fit,
+the twenty allocations and the schedule behind them; `derive_scaling.py` reads
+the fit from it and nothing else. Every number above comes from those two.
