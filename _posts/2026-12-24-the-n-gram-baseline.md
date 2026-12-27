@@ -50,10 +50,10 @@ $$p_n(t_i \mid t_{i-n+1}, \ldots, t_{i-1}) = \lambda \frac{c(t_{i-n+1}, \ldots, 
 
 where an unseen history's maximum-likelihood term is taken as zero.
 
-## How we implement and score the model
+## How I implement and score the model
 An implementation of an n-gram model can be found [here][ngram-source]. I tried to make the implementation educational and easy to read. The main functionality lives in the class `NGramTable`, whose two most important methods are `fit` and `logprob`.
 
-The `fit` method is shown below. We create $n$ column vectors that are shifted by $0 \ldots n-1$ positions, count the occurrences, and store them in a lookup table for all orders $1 \ldots n$.
+The `fit` method is shown below. I create $n$ column vectors that are shifted by $0 \ldots n-1$ positions, count the occurrences, and store them in a lookup table for all orders $1 \ldots n$.
 
 ```python
 def fit(self, tokens) -> Self:
@@ -67,15 +67,15 @@ def fit(self, tokens) -> Self:
     return self
 ```
 
-The `logprob` method is shown below. Our implementation smooths the unigram by adding a constant and interpolates every order above it, since Chen and Goodman found that this approach works best. It returns one log-probability per predicted token. The cross-entropy can be computed by negating and averaging them:
+The `logprob` method is shown below. My implementation smooths the unigram by adding a constant and interpolates every order above it, since Chen and Goodman found that this approach works best. It returns one log-probability per predicted token. The cross-entropy can be computed by negating and averaging them:
 
-$$\text{Cross-Entropy} = -\frac{1}{T} \sum_{i=1}^{T} \log p(t_i \mid t_{i-n+1}, \ldots, t_{i-1})$$
+$$\text{cross-entropy} = -\frac{1}{T} \sum_{i=1}^{T} \log p(t_i \mid t_{i-n+1}, \ldots, t_{i-1})$$
 
-$T$ counts only the positions with a full history, which is where the loop below starts. It is the same quantity the transformer in **Femtochat** minimizes as its training loss. The cross-entropy is the average negative log-probability the model assigns to the token that actually came next. Perplexity is the exponential of the cross-entropy:
+$T$ counts only the positions with a full history, which is where the loop below starts. It is the same quantity the Transformer in **Femtochat** minimizes as its training loss. The cross-entropy is the average negative log-probability the model assigns to the token that actually came next. Perplexity is the exponential of the cross-entropy:
 
-$$\text{Perplexity} = \exp(\text{Cross-Entropy})$$
+$$\text{perplexity} = \exp(\text{cross-entropy})$$
 
-It is the size of the uniform distribution the model is equivalent to. This means the model is as uncertain as if it were choosing uniformly from a number of $\text{Perplexity}$ elements.
+It is the size of the uniform distribution the model is equivalent to. This means the model is as uncertain as if it were choosing uniformly from a number of $\text{perplexity}$ elements.
 
 ```python
 def logprob(self, tokens) -> list[float]:
@@ -106,9 +106,9 @@ def logprob(self, tokens) -> list[float]:
 ```
 
 ## The numbers
-I fit the model on the full TinyStories train split and scored on a fraction of the evaluation tokens for vocabulary sizes of 1,000 and 4,000. The hyperparameter `lam` is tuned per order on a 10% holdout slice of the train split. The vocabulary sizes, orders, tuned `lam`, and the corresponding cross-entropy and perplexity are shown in the table below.
+I fit the model on the full TinyStories train split and scored on a fraction of the validation tokens for vocabulary sizes of 1,000 and 4,000. The hyperparameter `lam` is tuned per order on a 10% holdout slice of the train split. The vocabulary sizes, orders, tuned `lam`, and the corresponding cross-entropy and perplexity are shown in the table below.
 
-| vocab | order | lam | cross-entropy | perplexity |
+| vocabulary | order | lam | cross-entropy | perplexity |
 |---|---|---|---|---|
 | 1,000 | 1 | 1.000 | 5.0869 | 161.9 |
 | 1,000 | 2 | 0.999 | 3.2204 | 25.0 |
@@ -120,7 +120,7 @@ I fit the model on the full TinyStories train split and scored on a fraction of 
 | 4,000 | 4 | 0.700 | 2.6381 | 14.0 |
 
 ## Closing and next steps
-At order 4 the n-gram model scores 2.3416 cross-entropy and 10.4 perplexity at a vocabulary of 1,000, and 2.6381 and 14.0 at 4,000. We will compare these numbers with the first iteration of the **Femtochat** transformer in a later post.
+At order 4 the n-gram model scores 2.3416 cross-entropy and 10.4 perplexity at a vocabulary of 1,000, and 2.6381 and 14.0 at 4,000. I will compare these numbers with the first iteration of the **Femtochat** Transformer in a later post.
 
 [shannon-paper]: https://people.math.harvard.edu/~ctm/home/text/others/shannon/entropy/entropy.pdf
 [chen-goodman-paper]: https://arxiv.org/pdf/cmp-lg/9606011

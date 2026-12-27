@@ -3,7 +3,7 @@ title: "Architecture of Femtochat"
 date: 2026-11-15
 categories: []
 tags: []
-description: "An autoregressive decoder in the style of GPT-2 and NanoGPT, built as a simpler version of Nanochat."
+description: "An autoregressive decoder in the style of GPT-2 and nanoGPT, built as a simpler version of nanochat."
 mermaid: true
 math: true
 ---
@@ -16,9 +16,9 @@ Language models see text as a sequence of tokens $(t_1, \ldots, t_n)$. They map 
 
 As with most modern LLMs, **Femtochat** is based on the Transformer architecture introduced by [Vaswani et al.][attention-is-all-you-need-arxiv]. A Transformer stacks multiple Transformer blocks. Each block takes a sequence of input embeddings $e_1, \ldots, e_n$ and outputs a transformed sequence of embeddings of the same length.
 
-Inside a block, the embeddings pass through an attention layer that computes how much each token attends to the others and updates the representations using that context. Comparing tokens within one sequence gives self-attention, while comparing tokens across two sequences gives cross-attention.
+Inside a block, the embeddings pass through a multi-head attention layer that computes how much each token attends to the others and updates them using that context. Comparing tokens within one sequence gives self-attention, while comparing tokens across two sequences gives cross-attention.
 
-The updated embeddings then pass through a feed-forward layer that processes each token position separately. Residual connections and layer normalization help keep training stable, with layer norm placed before each sub-block in the diagram below. Each sub-block also contains a dropout layer, which randomly sets part of the activations to zero during training to mitigate overfitting. The original Transformer placed layer norm after each sub-block instead; later models, GPT-2 among them, moved it in front, and **Femtochat** follows them.
+The updated embeddings then pass through a feed-forward layer that processes each token position separately. Residual connections and layer norm help keep training stable, with layer norm placed before each sub-block in the diagram below. Each sub-block also contains a dropout layer, which randomly sets part of the activations to zero during training to mitigate overfitting. The original Transformer placed layer norm after each sub-block instead; later models, GPT-2 among them, moved it in front, and **Femtochat** follows them.
 
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'background':'transparent','primaryColor':'#e7ecfd','primaryTextColor':'#111827','primaryBorderColor':'#4f5fd0','lineColor':'#6b7280','titleColor':'#6b7280','clusterBkg':'transparent','clusterBorder':'#9aa5b1'},'flowchart':{'subGraphTitleMargin':{'top':4,'bottom':26},'nodeSpacing':16,'rankSpacing':26,'padding':6}}}%%
@@ -93,9 +93,7 @@ flowchart TB
 ```
 
 ## Default model for language generation: autoregressive causal decoder
-Most modern language models generate one token at a time. For this, they use only the causal decoder side of the original Transformer. Given preceding tokens $(t_1, \ldots, t_i)$, each embedding attends only to earlier tokens and to itself in order to predict the next token $t_{i+1}$. This is called autoregressive generation. To predict the next token, a linear layer called the LM head projects the transformed embedding of $t_i$ into a vector of length $V$, the number of tokens in the tokenizer. A Softmax layer then turns those scores into a probability distribution $p(t_{i+1} \mid t_1, \ldots, t_i)$.
-
-The architecture is shown below.
+Most modern language models generate one token at a time. For this, they use only the causal decoder side of the original Transformer. Given preceding tokens $(t_1, \ldots, t_i)$, each embedding attends only to earlier tokens and to itself in order to predict the next token $t_{i+1}$. This is called autoregressive generation. To predict the next token, a linear layer called the LM head projects the transformed embedding of $t_i$ into a vector of length $V$. The elements of the vector are called logits. The logits are then turned a probability distribution $p(t_{i+1} \mid t_1, \ldots, t_i)$ by a Softmax layer. The architecture is shown below.
 
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'background':'transparent','primaryColor':'#e7ecfd','primaryTextColor':'#111827','primaryBorderColor':'#4f5fd0','lineColor':'#6b7280','titleColor':'#6b7280','clusterBkg':'transparent','clusterBorder':'#9aa5b1'},'flowchart':{'subGraphTitleMargin':{'top':4,'bottom':26},'nodeSpacing':16,'rankSpacing':26,'padding':6}}}%%
@@ -111,7 +109,7 @@ flowchart TB
     subgraph MOD["Autoregressive causal decoder"]
         direction TB
         ti["Input tokens<br/>prompt sequence"]:::io
-        te["Token embedding<br/>+ positional encoding"]:::embed
+        te["Input embedding<br/>+ positional encoding"]:::embed
         tb("Transformer block × N<br/>causal self-attention"):::block
         fn["Final layer norm"]:::norm
         lm["Linear layer<br/>LM head"]:::head
@@ -122,7 +120,7 @@ flowchart TB
 ```
 
 ## Closing and next steps
-Modern language models use many [variants][llm-architecture-gallery] of this architecture. In this first iteration, **Femtochat** uses the classical GPT-2-style architecture that [NanoGPT][nanogpt-github] also uses, not the more modern components of [Nanochat][nanochat-github]. I will try modern improvements like RoPE, RMSNorm, and SwiGLU later, once the baseline is up and running.
+Modern language models use many [variants][llm-architecture-gallery] of this architecture. In this first iteration, **Femtochat** uses the classical GPT-2-style architecture that [nanoGPT][nanogpt-github] also uses, not the more modern components of [nanochat][nanochat-github]. I will try modern improvements like RoPE, RMSNorm, and SwiGLU later, once the baseline is up and running.
 
 [nanogpt-github]: https://github.com/karpathy/nanoGPT
 [nanochat-github]: https://github.com/karpathy/nanochat/
