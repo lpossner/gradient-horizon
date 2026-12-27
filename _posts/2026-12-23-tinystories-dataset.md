@@ -7,10 +7,10 @@ description: "The synthetic corpus Femtochat trains on and the tokenizer that op
 ---
 
 ## Introduction
-This post is about the TinyStories dataset that we use for our first implementation of **Femtochat** and how it is tokenized.
+This post is about the TinyStories corpus that I use for my first implementation of **Femtochat** and how it is tokenized.
 
 ## The TinyStories corpus
-TinyStories is a synthetic dataset of short stories, generated with GPT-3.5 and GPT-4 by Eldan and Li in [their 2023 paper][tinystories-paper]. It is suited for small models that can be trained on one GPU and are able to generate coherent answers in English. This is what makes the corpus a useful testbed for **Femtochat**. I use the [Hugging Face release][hf-dataset], `roneneldan/TinyStories`, and take at most 200,000 stories from each of its train and validation splits.
+TinyStories is a synthetic corpus of short stories, generated with GPT-3.5 and GPT-4 by Eldan and Li in [their 2023 paper][tinystories-paper]. It is suited for small models that can be trained on one GPU and are able to generate coherent answers in English. This is what makes the corpus a useful testbed for **Femtochat**. I use the [Hugging Face release][hf-dataset], `roneneldan/TinyStories`, and take at most 200,000 stories from each of its train and validation splits.
 
 ## The word-level tokenizer
 The [tokenizer][tokenizer-source] is word-level. It lowercases the text and splits it into words and single punctuation marks. For this it uses regular expressions:
@@ -40,9 +40,9 @@ def build(cls, texts: Iterable[str], vocab_size: int = 512) -> Self:
 
 The five most frequent tokens are `.`, `the`, `and`, `,`, and `to`.
 
-## The tokenized dataset
+## The tokenized corpus
 Preparing the corpus writes the tokens as `uint16` into binary files. At 200,000 stories, the corpus is 42,810,972 train tokens and 4,534,219 validation tokens.
 
 [tinystories-paper]: https://arxiv.org/abs/2305.07759
 [hf-dataset]: https://huggingface.co/datasets/roneneldan/TinyStories
-[tokenizer-source]: https://github.com/lpossner/gradient-horizon/blob/main/femtochat/2026-12-23-tinystories/tokenizer.py
+[tokenizer-source]: https://github.com/lpossner/gradient-horizon/blob/main/femtochat/2026-12-23-tinystories-dataset/tokenizer.py
