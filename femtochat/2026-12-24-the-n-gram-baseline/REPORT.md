@@ -68,5 +68,5 @@ held-out slice, so what agrees is the model, not merely the arithmetic.
 ## What is not recorded here
 
 The transformer's losses. They are in
-`femtochat/2026-12-28-training/REPORT.md`, which is the run
+`femtochat/2026-12-28-training-of-femtochat/REPORT.md`, which is the run
 record for the vocabulary and capacity ablation.
