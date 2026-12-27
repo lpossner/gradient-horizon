@@ -9,7 +9,7 @@ designs it replaced.
 
 ```bash
 cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
-femtochat/.venv/bin/python femtochat/xxxx-xx-xx-how-big-should-the-toy-be/measure_throughput.py
+femtochat/.venv/bin/python femtochat/2027-01-03-scale-the-first-iteration-of-femtochat/measure_throughput.py
 ```
 
 Locally on an M1 Mac via PyTorch MPS. About 22 minutes. Writes
@@ -144,6 +144,92 @@ fastest, on the theory that interference only ever makes a step slower. The
 longer allocations here made that unnecessary — the within-width repeatability is
 about 5% either way — and the repeats were dropped to keep the run under half an
 hour.
+
+## The derivation
+
+```bash
+cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
+femtochat/.venv/bin/python femtochat/2027-01-03-scale-the-first-iteration-of-femtochat/derive_scaling.py --hours 1
+```
+
+At a one-hour budget:
+
+| Quantity | Value |
+|---|---|
+| Compute | 1.025e15 FLOPs |
+| Parameters | **2,923,135** |
+| Tokens | **58,462,709** |
+| Steps at 8,192 tokens/step | **7,137** |
+| Epochs over 42,810,972 | **1.37** |
+
+Chinchilla's 20 tokens per parameter gives $D = 20N$, so $C = 6ND$ collapses to
+$C = 120N^2$ and the size follows from the budget alone. **58.5M tokens is 1.37
+epochs, so the hour wants more tokens than the corpus holds.** The run repeats
+data, and the post says so.
+
+### The size of the vocabulary
+
+The vocabulary law's Approach 2 gives $N_v^{opt} = N_v^0 (N_{nv}/33\text{e}6)^{0.83}$,
+solved here to a fixed point.
+
+| Quantity | Value |
+|---|---|
+| $N_v^{opt}$ | 320,635 parameters |
+| $N_{nv}$ | 2,602,500 parameters |
+| $V^{opt}$ at $d = 192$ | **1,670 tokens** |
+
+$N_v^0$ is the derivation's softest input, because the paper states it only
+inside a figure. It is calibrated here from the paper's own validation point
+($N_{nv} = 2.87\text{e}9$, $V^{opt} = 35{,}000$ at $d = 3072$), which places it at
+2.64e6. The band across 0.5×, 1× and 2× that value:
+
+| $N_v^0$ | $N_v$ | $V$ at $d = 192$ |
+|---|---|---|
+| 0.5× | 168,080 | 875 |
+| 1× | 320,635 | 1,670 |
+| 2× | 586,422 | 3,054 |
+
+**The optimum at ~1,670 sits between the two vocabularies this post trains.**
+V=1000 lies below it and V=4000 well above, so the law predicts V=1000 wins, and
+the two runs bracket the prediction rather than testing it at a single point. The
+band is wide enough (875–3,054) that only the 4,000 end is clearly outside it,
+which is what makes the comparison falsifiable at all.
+
+### The two runs
+
+`pick_shape` searches only width, because depth and head count are the family the
+throughput was measured on and staying inside it keeps the fit's error near the
+~5% it shows there. It lands on $d = 192$, $L = 6$, $n_{heads} = 4$ — 2,654,208
+non-vocabulary parameters, **1.99% above** what the vocabulary law asked for.
+$d = 192$ is one of the twenty measured shapes, so no extrapolation is involved.
+
+Held fixed across both runs: `emb_dim=192`, `n_heads=4`, `n_layers=6`, `steps=7,137`.
+They differ in `vocab_size` alone.
+
+```
+RunConfig(vocab_size=1_000, emb_dim=192, n_heads=4, n_layers=6, steps=7_137)
+RunConfig(vocab_size=4_000, emb_dim=192, n_heads=4, n_layers=6, steps=7_137)
+```
+
+Predicted wall clock is $7{,}137 \times 4.629\text{e-}4 \times 2{,}923{,}135^{0.4697}
+= 3{,}598$ s, or 60.0 minutes. The runs are step-counted, so this is a prediction
+and not a control; if they land far from it, the throughput fit is wrong and that
+is a finding rather than a failure.
+
+### One correction to the spec
+
+The spec describes the budget as a fixed point solved by iteration. It is not.
+$C = 6ND$ does not depend on the machine — $D$ tokens cost $6ND$ whatever the
+clock — so only the *time* depends on throughput, and
+
+$$t = \frac{D}{\text{tokens per step}} \cdot cN^{p} = \frac{20c}{8192} N^{p+1}$$
+
+is closed form. The iteration in the first draft came from treating the fit's
+seconds-per-step as a FLOP rate, which it is not. The correction makes the
+derivation simpler without changing the answer, and the same relation is what
+makes throughput worth measuring at all. With $p$ at 0.47 rather than 1, time
+grows as $N^{1.47}$, and a constant-FLOP/s assumption would overstate the size an
+hour buys.
 
 ## Provenance
 
