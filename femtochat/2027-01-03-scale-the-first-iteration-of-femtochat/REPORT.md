@@ -7,6 +7,45 @@ that test the derivation. It also records the three designs and one calculation
 that were discarded on the way, because a number whose alternatives are invisible
 is a number nobody can check.
 
+## Insights
+
+**1. Measure the machine before trusting a time budget.** Ten pairs at the same
+`6ND` differed in wall clock by **1.36–1.55×**, entirely from the shape of the
+model spending them. "An hour of compute" is not a quantity until the machine has
+been measured, and this fit is M1-specific — a Kaggle T4 run needs its own.
+
+**2. Throughput depends on shape, not only size.** The residuals cluster by
+width: `d=128` ran 2–8% slower than the fit all six times it was timed, `d=224`
+6–10% faster both times. A power law in `N` cannot represent that, because `N`
+does not determine a model's width. For a bigger run, measure along the shape
+family it will actually use.
+
+**3. Chinchilla's loss function does not transfer below ~70M parameters.** It
+predicts **7.01** nats at this config against a measured **1.8594**, because the
+`A/N^0.34` term alone evaluates to 2.57 and exceeds the total. Only the 20-token
+ratio survives the extrapolation. Do not quote an absolute loss from that fit.
+
+**4. The vocabulary law's direction held.** It put the optimum at ~1,670 with a
+band of 875–3,054, so it called V=1000 the better run, and V=1000 won by **0.1264
+nats**. Bands, not points — the margin confirms a direction, not a location.
+
+**5. The corpus binds before the budget does.** One hour wanted 58.5M tokens from
+a 42.8M corpus, so the run trained **1.37 epochs**. The single-epoch ceiling is
+37.9 minutes. A longer run needs more text, not a longer clock.
+
+**6. Word-level tokenization makes the vocabulary comparison clean, and BPE will
+undo that.** Both vocabularies produce exactly 42,810,972 train and 4,534,219
+validation tokens, so bits per byte ranks them identically to nats/token and no
+conversion is needed. A subword tokenizer reintroduces the moving denominator.
+
+**7. The derived size was never tested.** `N = 2.92M` came from the laws and was
+never compared against a 1.5M or 5M config running the same hour. That is the
+next experiment, and the cheapest one available.
+
+**8. One hour buys an honest run on this machine.** 2.9M parameters, 58.5M tokens,
+58–61 minutes, one command. Anything larger should be assumed to need a different
+machine until the same three steps are repeated on it.
+
 ## The command
 
 ```bash
