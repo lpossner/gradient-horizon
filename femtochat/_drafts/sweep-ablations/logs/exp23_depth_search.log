@@ -1,7 +1,7 @@
 === n_layers=16, LR=0.05, no warmup, no clip ===
 wandb: Tracking run with wandb version 0.28.1
 wandb: W&B syncing is set to `offline` in this directory. Run `wandb online` or set WANDB_MODE=online to enable cloud syncing.
-wandb: Run data is saved locally in /Users/lpossner/Projects/femtochat/wandb/offline-run-20261016_005211-7fqcussb
+wandb: Run data is saved locally in ~/Projects/femtochat/wandb/offline-run-20261016_005211-7fqcussb
 wandb: View this run in the terminal with `wandb leet`
 wandb: 
 wandb: Run history:
@@ -28,7 +28,7 @@ wandb:                val/loss 7.39686
 wandb:              val/sample <|EOT|>The the other...
 wandb: 
 wandb: You can sync this run to the cloud by running:
-wandb: wandb sync /Users/lpossner/Projects/femtochat/wandb/offline-run-20261016_005211-7fqcussb
+wandb: wandb sync ~/Projects/femtochat/wandb/offline-run-20261016_005211-7fqcussb
 wandb: Find logs at: ./wandb/offline-run-20261016_005211-7fqcussb/logs
 Using mps device (profile=dry).
 Finished run 'femtochat-dry-search-depth-16-20261016-005211', checkpoint=None
@@ -36,7 +36,7 @@ Finished run 'femtochat-dry-search-depth-16-20261016-005211', checkpoint=None
 === n_layers=32, LR=0.05, no warmup, no clip ===
 wandb: Tracking run with wandb version 0.28.1
 wandb: W&B syncing is set to `offline` in this directory. Run `wandb online` or set WANDB_MODE=online to enable cloud syncing.
-wandb: Run data is saved locally in /Users/lpossner/Projects/femtochat/wandb/offline-run-20261016_005759-cvoecq7o
+wandb: Run data is saved locally in ~/Projects/femtochat/wandb/offline-run-20261016_005759-cvoecq7o
 wandb: View this run in the terminal with `wandb leet`
 wandb: 
 wandb: Run history:
@@ -63,7 +63,7 @@ wandb:                val/loss 7.61123
 wandb:              val/sample <|EOT|>The. to and a...
 wandb: 
 wandb: You can sync this run to the cloud by running:
-wandb: wandb sync /Users/lpossner/Projects/femtochat/wandb/offline-run-20261016_005759-cvoecq7o
+wandb: wandb sync ~/Projects/femtochat/wandb/offline-run-20261016_005759-cvoecq7o
 wandb: Find logs at: ./wandb/offline-run-20261016_005759-cvoecq7o/logs
 Using mps device (profile=dry).
 Finished run 'femtochat-dry-search-depth-32-20261016-005759', checkpoint=None
@@ -71,7 +71,7 @@ Finished run 'femtochat-dry-search-depth-32-20261016-005759', checkpoint=None
 === n_layers=48, LR=0.05, no warmup, no clip ===
 wandb: Tracking run with wandb version 0.28.1
 wandb: W&B syncing is set to `offline` in this directory. Run `wandb online` or set WANDB_MODE=online to enable cloud syncing.
-wandb: Run data is saved locally in /Users/lpossner/Projects/femtochat/wandb/offline-run-20261016_010716-lxhg3b7b
+wandb: Run data is saved locally in ~/Projects/femtochat/wandb/offline-run-20261016_010716-lxhg3b7b
 wandb: View this run in the terminal with `wandb leet`
 wandb: 
 wandb: Run history:
@@ -98,7 +98,7 @@ wandb:                val/loss 7.57633
 wandb:              val/sample <|EOT|>The. to and a...
 wandb: 
 wandb: You can sync this run to the cloud by running:
-wandb: wandb sync /Users/lpossner/Projects/femtochat/wandb/offline-run-20261016_010716-lxhg3b7b
+wandb: wandb sync ~/Projects/femtochat/wandb/offline-run-20261016_010716-lxhg3b7b
 wandb: Find logs at: ./wandb/offline-run-20261016_010716-lxhg3b7b/logs
 Using mps device (profile=dry).
 Finished run 'femtochat-dry-search-depth-48-20261016-010715', checkpoint=None

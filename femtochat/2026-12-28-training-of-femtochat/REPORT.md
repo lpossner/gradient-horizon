@@ -14,7 +14,7 @@ measure against, and this is it.
 ## The run
 
 ```bash
-cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
+cd ~/Projects/lpossner.github.io/gradient-horizon
 femtochat/.venv/bin/python femtochat/2026-12-28-training-of-femtochat/train.py
 ```
 

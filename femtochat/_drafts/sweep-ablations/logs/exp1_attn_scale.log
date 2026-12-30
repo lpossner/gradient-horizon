@@ -1,7 +1,7 @@
 === exp1a: scaled attention, head_dim=192 ===
 wandb: Tracking run with wandb version 0.28.1
 wandb: W&B syncing is set to `offline` in this directory. Run `wandb online` or set WANDB_MODE=online to enable cloud syncing.
-wandb: Run data is saved locally in /Users/lpossner/Projects/femtochat/wandb/offline-run-20261015_164101-rnbxqg6f
+wandb: Run data is saved locally in ~/Projects/femtochat/wandb/offline-run-20261015_164101-rnbxqg6f
 wandb: View this run in the terminal with `wandb leet`
 wandb: 
 wandb: Run history:
@@ -28,14 +28,14 @@ wandb:                val/loss 6.09585
 wandb:              val/sample <|EOT|>The world in ...
 wandb: 
 wandb: You can sync this run to the cloud by running:
-wandb: wandb sync /Users/lpossner/Projects/femtochat/wandb/offline-run-20261015_164101-rnbxqg6f
+wandb: wandb sync ~/Projects/femtochat/wandb/offline-run-20261015_164101-rnbxqg6f
 wandb: Find logs at: ./wandb/offline-run-20261015_164101-rnbxqg6f/logs
 Using mps device (profile=full).
 Finished run 'femtochat-full-attn-scale-control-20261015-164101', checkpoint=None
 === exp1b: unscaled attention, head_dim=192 ===
 wandb: Tracking run with wandb version 0.28.1
 wandb: W&B syncing is set to `offline` in this directory. Run `wandb online` or set WANDB_MODE=online to enable cloud syncing.
-wandb: Run data is saved locally in /Users/lpossner/Projects/femtochat/wandb/offline-run-20261015_181128-w06wi2nx
+wandb: Run data is saved locally in ~/Projects/femtochat/wandb/offline-run-20261015_181128-w06wi2nx
 wandb: View this run in the terminal with `wandb leet`
 wandb: 
 wandb: Run history:
@@ -62,7 +62,7 @@ wandb:                val/loss 6.26469
 wandb:              val/sample <|EOT|>The In Bit, t...
 wandb: 
 wandb: You can sync this run to the cloud by running:
-wandb: wandb sync /Users/lpossner/Projects/femtochat/wandb/offline-run-20261015_181128-w06wi2nx
+wandb: wandb sync ~/Projects/femtochat/wandb/offline-run-20261015_181128-w06wi2nx
 wandb: Find logs at: ./wandb/offline-run-20261015_181128-w06wi2nx/logs
 Using mps device (profile=full).
 Finished run 'femtochat-full-attn-noscale-stress-20261015-181128', checkpoint=None

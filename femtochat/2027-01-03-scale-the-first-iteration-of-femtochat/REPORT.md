@@ -65,7 +65,7 @@ was still improving when its steps ran out, on a corpus it had already seen once
 ## The command
 
 ```bash
-cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
+cd ~/Projects/lpossner.github.io/gradient-horizon
 femtochat/.venv/bin/python femtochat/2027-01-03-scale-the-first-iteration-of-femtochat/measure_throughput.py
 ```
 
@@ -193,7 +193,7 @@ hour.
 ## The derivation
 
 ```bash
-cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
+cd ~/Projects/lpossner.github.io/gradient-horizon
 femtochat/.venv/bin/python femtochat/2027-01-03-scale-the-first-iteration-of-femtochat/derive_scaling.py --hours 1
 ```
 
@@ -294,7 +294,7 @@ hour buys.
 ## The two runs
 
 ```bash
-cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
+cd ~/Projects/lpossner.github.io/gradient-horizon
 femtochat/.venv/bin/python femtochat/2026-12-28-training-of-femtochat/train.py --config scaling-v1000
 
 # V=4000 reads the other corpus. The override must be ABSOLUTE: prepare()
@@ -383,7 +383,7 @@ four published ablation runs are measured on.
 ## The next size up
 
 ```bash
-cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
+cd ~/Projects/lpossner.github.io/gradient-horizon
 FEMTOCHAT_INPUT_DIR="$PWD/femtochat/input/v1000-530k" FEMTOCHAT_MAX_STORIES=530000 \
   femtochat/.venv/bin/python femtochat/2026-12-28-training-of-femtochat/train.py \
   --config scaling-530k
@@ -486,7 +486,7 @@ the runs above while `scaling-v4000`'s is not.
 ## The run this post ends on
 
 ```bash
-cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
+cd ~/Projects/lpossner.github.io/gradient-horizon
 FEMTOCHAT_INPUT_DIR="$PWD/femtochat/input/v1000-620k" FEMTOCHAT_MAX_STORIES=620000 \
   femtochat/.venv/bin/python femtochat/2026-12-28-training-of-femtochat/train.py \
   --config scaling-620k

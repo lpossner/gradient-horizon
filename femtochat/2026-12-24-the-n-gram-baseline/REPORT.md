@@ -8,7 +8,7 @@ only in the terminal transcript of the run that produced them.
 ## The commands
 
 ```bash
-cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
+cd ~/Projects/lpossner.github.io/gradient-horizon
 FEMTOCHAT_INPUT_DIR="$PWD/femtochat/input" femtochat/.venv/bin/python \
   femtochat/2026-12-24-the-n-gram-baseline/ngram.py --order 4 --sweep --max-tokens 40000
 ```
