@@ -97,8 +97,7 @@ notebook into git; merge the three training-script copies into one) and Stage 1
 (finalize the tokenizer) are the prerequisites that make the logged run real.
 Stage 2 is the logged run: ~500M tokens, ~2 h on 2×T4, a weak but genuine base
 model at the real architecture. The ablations run through `sweep.py`; ablation 2
-is already rehearsed at toy scale by the vocabulary/capacity ablation in
-`docs/plans/2026-12-22-vocab-and-capacity-ablation.md`.
+is already rehearsed at toy scale by the vocabulary/capacity ablation.
 
 **Papers**
 

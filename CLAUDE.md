@@ -10,7 +10,7 @@ it is published except the figures copied into `assets/`.
 _posts/                     published posts
 _drafts/                    unpublished posts
 assets/img/femtochat/<post>/  plots the blog serves — a COPY, not the source
-docs/                       specs, plans, roadmap
+docs/                       roadmap
 tools/sync_kaggle.sh        Kaggle notebook sync + figure copy
 tools/run.sh, test.sh       Jekyll serve / build + htmlproofer
 femtochat/
