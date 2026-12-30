@@ -45,4 +45,4 @@ Preparing the corpus writes the tokens as `uint16` into binary files. At 200,000
 
 [tinystories-paper]: https://arxiv.org/abs/2305.07759
 [hf-dataset]: https://huggingface.co/datasets/roneneldan/TinyStories
-[tokenizer-source]: https://github.com/lpossner/gradient-horizon/blob/main/femtochat/2026-12-23-tinystories-dataset/tokenizer.py
+[tokenizer-source]: https://github.com/lpossner/gradient-horizon/blob/main/femtochat/2026-12-23-the-tinystories-corpus/tokenizer.py

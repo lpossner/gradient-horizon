@@ -22,7 +22,7 @@ from model import GPT, GPTConfig
 # format these bins are written in. Scripts here are run by path, so the
 # sibling folder has to go on sys.path before the import.
 sys.path.insert(
-    0, str(Path(__file__).resolve().parent.parent / "2026-12-23-tinystories-dataset")
+    0, str(Path(__file__).resolve().parent.parent / "2026-12-23-the-tinystories-corpus")
 )
 from tokenizer import WordTokenizer
 

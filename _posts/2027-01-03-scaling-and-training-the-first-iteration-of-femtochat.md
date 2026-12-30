@@ -15,7 +15,7 @@ To get an idea of how to balance the number of parameters against the amount of 
 
 This lets me extrapolate the training time for a bigger model. I set a wall-clock time limit of 3 hours and used it to extrapolate the number of parameters $N$ that fits the budget. The final model has 6,607,360 parameters and is trained on 620,000 stories, which equals 132,145,152 training tokens. The results are shown below.
 
-![Step time against parameters for the twenty timed allocations](/assets/img/femtochat/2027-01-03-scale-the-first-iteration-of-femtochat/time-vs-n.png)
+![Step time against parameters for the twenty timed allocations](/assets/img/femtochat/2027-01-03-scaling-and-training-the-first-iteration-of-femtochat/time-vs-n.png)
 
 ## The training script
 The training script defines some constants. The batch size is the number of sequences that are used in one step, and the context length is the number of tokens in each one. The learning rate scales the update that is applied to each parameter, the drop rate is the probability that a unit is dropped, and the prompt is used to generate sample texts. The seed makes the weight initialization and the batch draws reproducible, the log interval sets how often the loss is recorded, and the device determines the backend used to train the model.

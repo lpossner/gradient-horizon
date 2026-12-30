@@ -85,7 +85,7 @@ number.
 
 ## The four scaling runs
 
-Derived in `2027-01-03-scale-the-first-iteration-of-femtochat/REPORT.md`, which
+Derived in `2027-01-03-scaling-and-training-the-first-iteration-of-femtochat/REPORT.md`, which
 holds the derivation and each run's prediction. Listed here because this file is
 the run record for everything `train.py` produces.
 

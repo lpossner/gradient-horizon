@@ -66,7 +66,7 @@ Both "full split" columns are fitted on the same 42,810,972 tokens, so they
 compare vocabularies at fixed data. More data moves the table: the 620,000-story
 corpus's train split is 132,335,666 tokens, and an uncapped fit on it reads
 **2.5017** at order 4, V=1000. That fit, and the command behind it, are recorded
-in `2027-01-03-scale-the-first-iteration-of-femtochat/REPORT.md`.
+in `2027-01-03-scaling-and-training-the-first-iteration-of-femtochat/REPORT.md`.
 
 The override is absolute on purpose. `ngram.py` puts the environment value
 straight into `Path(...)` with no resolution, exactly as `train.py` does, so a

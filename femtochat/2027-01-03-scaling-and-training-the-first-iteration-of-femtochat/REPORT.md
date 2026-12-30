@@ -66,7 +66,7 @@ was still improving when its steps ran out, on a corpus it had already seen once
 
 ```bash
 cd ~/Projects/lpossner.github.io/gradient-horizon
-femtochat/.venv/bin/python femtochat/2027-01-03-scale-the-first-iteration-of-femtochat/measure_throughput.py
+femtochat/.venv/bin/python femtochat/2027-01-03-scaling-and-training-the-first-iteration-of-femtochat/measure_throughput.py
 ```
 
 Locally on an M1 Mac via PyTorch MPS. About 22 minutes. Writes
@@ -194,7 +194,7 @@ hour.
 
 ```bash
 cd ~/Projects/lpossner.github.io/gradient-horizon
-femtochat/.venv/bin/python femtochat/2027-01-03-scale-the-first-iteration-of-femtochat/derive_scaling.py --hours 1
+femtochat/.venv/bin/python femtochat/2027-01-03-scaling-and-training-the-first-iteration-of-femtochat/derive_scaling.py --hours 1
 ```
 
 At a one-hour budget:

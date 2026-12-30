@@ -34,7 +34,7 @@ from sample import sample_now
 # format these bins are written in. Scripts here are run by path, so the
 # sibling folder has to go on sys.path before the import.
 sys.path.insert(
-    0, str(Path(__file__).resolve().parent.parent / "2026-12-23-tinystories-dataset")
+    0, str(Path(__file__).resolve().parent.parent / "2026-12-23-the-tinystories-corpus")
 )
 from tokenizer import WordTokenizer
 
@@ -63,7 +63,7 @@ CONFIGS: dict[str, RunConfig] = {
     "both": RunConfig(
         vocab_size=4_000, emb_dim=128, n_heads=8, n_layers=6, steps=10_000
     ),
-    # Derived in 2027-01-03-scale-the-first-iteration-of-femtochat: an hour of
+    # Derived in 2027-01-03-scaling-and-training-the-first-iteration-of-femtochat: an hour of
     # this machine buys 2,923,135 parameters and 58,462,709 tokens. The two runs
     # hold everything but the vocabulary fixed, so they differ in one thing.
     #
