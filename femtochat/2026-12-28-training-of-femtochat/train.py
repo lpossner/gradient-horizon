@@ -76,9 +76,31 @@ CONFIGS: dict[str, RunConfig] = {
     "scaling-v4000": RunConfig(
         vocab_size=4_000, emb_dim=192, n_heads=4, n_layers=6, steps=7_137
     ),
+    # The next size up, derived the same way over a larger corpus: 25% of the
+    # TinyStories train split, one epoch. Needs BOTH overrides, because a new
+    # MAX_STORIES rebuilds DATA_DIR:
+    #   FEMTOCHAT_INPUT_DIR=$PWD/femtochat/input/v1000-530k \
+    #   FEMTOCHAT_MAX_STORIES=530000 train.py --config scaling-530k
+    "scaling-530k": RunConfig(
+        vocab_size=1_000, emb_dim=256, n_heads=4, n_layers=7, steps=13_849
+    ),
+    # head_dim 64 and one depth further. The 3-hour budget asked for 6,172,719
+    # parameters at head_dim 70, outside the 24-64 range the throughput sweep
+    # timed, so this uses the nearest shape inside it: 6,607,360 parameters,
+    # 132,147,200 tokens at 20 per parameter, 16,131 steps, 3.32 h predicted.
+    # The slice is 29% of the train split, so one pass nearly covers the tokens.
+    # Needs BOTH overrides, for the same reason as scaling-530k:
+    #   FEMTOCHAT_INPUT_DIR=$PWD/femtochat/input/v1000-620k \
+    #   FEMTOCHAT_MAX_STORIES=620000 train.py --config scaling-620k
+    "scaling-620k": RunConfig(
+        vocab_size=1_000, emb_dim=256, n_heads=4, n_layers=8, steps=16_131
+    ),
 }
 
-MAX_STORIES = 200_000
+# Overridable so a later post can train on a larger slice without touching the
+# corpus the runs above are measured against. It is part of the cache key in
+# meta.json, so a different value rebuilds DATA_DIR in place.
+MAX_STORIES = int(os.environ.get("FEMTOCHAT_MAX_STORIES", "200000"))
 
 BATCH_SIZE = 64
 LR = 3e-3

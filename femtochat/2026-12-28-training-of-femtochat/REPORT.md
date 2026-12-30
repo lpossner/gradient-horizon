@@ -2,10 +2,10 @@
 
 The implementation post's payoff run: `model.py`'s toy GPT trained on
 TinyStories with the word-level tokenizer, to show that the hand-written
-implementation actually learns. The loss curve is `output/figures/loss.png`,
-regenerated from the run's TensorBoard events by `make_figures.py`. This file
-records the run behind that curve and the samples it produced — the samples
-otherwise exist only in gitignored `output/logs/`.
+implementation actually learns. This file records the run and the samples it
+produced — the samples otherwise exist only in gitignored `output/logs/`.
+`output/figures/loss.png` was drawn from this run's events until 2026-12-30,
+when it was repointed at `scaling-620k`, the curve the scaling post publishes.
 
 This is the step *before* subword tokenization: word-level now, `tiktoken` BPE
 next, a hand-trained BPE later. Each of those needs a working training loop to
@@ -60,7 +60,7 @@ batch with dropout active, `val/loss` a single fixed batch evaluated in
 
 The ablation's four runs, all 10,000 steps on the same corpus, one setting changed
 per run against `baseline`. `make_figures.py --ablation` draws all four validation
-curves to `output/figures/ablation.png`; `loss.png` is `baseline` alone.
+curves to `output/figures/ablation.png`; `loss.png` is a single run alone.
 
 | label | vocabulary | dim/heads/layers | parameters | val/loss |
 |---|---|---|---|---|
@@ -76,6 +76,63 @@ with nothing trained at all
 (`femtochat/2026-12-24-the-n-gram-baseline/REPORT.md`). Both together land worse
 than `params` alone, 2.0918 against 1.9338, so the 3,000 extra embedding rows do
 not earn their parameters at this size.
+
+Those n-gram figures score only the first 40,000 validation tokens, which is not
+the split `get_batch` samples from; over the whole 4,534,219-token split the
+V=1000 table reads 2.5819 instead of 2.3416. The correction moves every margin
+below in the transformer's favour, so the comparisons here use the full-split
+number.
+
+## The four scaling runs
+
+Derived in `2027-01-03-scale-the-first-iteration-of-femtochat/REPORT.md`, which
+holds the derivation and each run's prediction. Listed here because this file is
+the run record for everything `train.py` produces.
+
+| label | vocab | parameters | tokens | corpus | val/loss | vs count table |
+|---|---|---|---|---|---|---|
+| `params` | 1000 | 1,334,272 | 81,920,000 | 200k | 1.9338 | +0.648 |
+| `scaling-v1000` | 1000 | 2,886,144 | 58,466,304 | 200k | 1.8594 | +0.723 |
+| `scaling-v4000` | 4000 | 3,462,144 | 58,466,304 | 200k | 1.9858 | +0.987 |
+| `scaling-530k` | 1000 | 5,817,600 | 113,451,008 | 530k | 1.7068 | +0.875 |
+| `scaling-620k` | 1000 | 6,607,360 | 132,145,152 | 620k | **1.7120** | **+0.790** |
+
+Every `val/loss` above is one fixed 8,192-token batch, drawn once before the
+loop — the same 64 windows every time, since the seed precedes the draw — except
+`scaling-620k`, which is `eval_full_val.py`'s score over all 4,534,219 val
+tokens, 1.7120 against 1.6736 from the batch. The batch reads 0.038 low on the
+only run measured both ways, so the rows above it are about that optimistic; the
+run-to-run differences are unaffected.
+
+The count table is the full-validation-split number for the run's own
+vocabulary, fitted on that corpus: 2.5819 for the 200,000-story split, 2.5820
+for a 42,810,972-token fit on the 530,000-story one, 2.5017 for the 620,000-story
+split fitted on all 132,335,666 of its tokens, 2.9731 at V=4000. **The
+`vs count table` column
+does not rank these runs the way `val/loss` does, and must not be read across
+vocabularies** — `scaling-v4000` has the worst loss here and the best margin,
+because the V=4000 table sits 0.39 nats higher for reasons of tokenization
+rather than model quality. See `2026-12-24-the-n-gram-baseline/REPORT.md`.
+
+Each of these runs needs its own input directory, or `prepare()` rebuilds the
+V=1000 bins in place and every run above stops being reproducible:
+
+```bash
+FEMTOCHAT_INPUT_DIR="$PWD/femtochat/input/v4000" \
+  femtochat/.venv/bin/python femtochat/2026-12-28-training-of-femtochat/train.py --config scaling-v4000
+
+FEMTOCHAT_INPUT_DIR="$PWD/femtochat/input/v1000-530k" FEMTOCHAT_MAX_STORIES=530000 \
+  femtochat/.venv/bin/python femtochat/2026-12-28-training-of-femtochat/train.py --config scaling-530k
+
+FEMTOCHAT_INPUT_DIR="$PWD/femtochat/input/v1000-620k" FEMTOCHAT_MAX_STORIES=620000 \
+  femtochat/.venv/bin/python femtochat/2026-12-28-training-of-femtochat/train.py --config scaling-620k
+```
+
+`scaling-530k` reads a corpus built from 530,000 stories, 25% of the TinyStories
+train split, tokenized into its own `vocab.json`. Its top-1000 word list shares
+995 words with the 200,000-story corpus's, so the two are near-identical
+vocabularies rather than the same one — which is why its loss is comparable to
+the runs above, and why the V=4000 run's is not.
 
 ## Samples
 
@@ -161,7 +218,7 @@ bash tools/sync_kaggle.sh figures
 
 `make_figures.py` reads `output/tensorboard/`, where this run's events sit under
 `baseline/` (400 points per tag, steps 0–9975 every 25). With no flags it draws
-`loss.png` from the `baseline` run and `ablation.png` across all four; `--run
+`loss.png` from the `scaling-620k` run and `ablation.png` across all four; `--run
 <label>` and `--ablation` select them individually.
 
 `train.py` writes every run into `output/tensorboard/<config>/` and

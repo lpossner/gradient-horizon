@@ -53,6 +53,8 @@ RUNS: dict[str, Run] = {
     "both": Run("both", RED),
     "scaling-v1000": Run("scaling-v1000", AQUA),
     "scaling-v4000": Run("scaling-v4000", VIOLET),
+    "scaling-530k": Run("scaling-530k", RED),
+    "scaling-620k": Run("scaling-620k", BLUE),
 }
 
 # RUNS and train.CONFIGS are two literals naming the same run set, so assert
@@ -64,18 +66,30 @@ assert set(RUNS) == set(CONFIGS), (
     f"only in CONFIGS: {sorted(set(CONFIGS) - set(RUNS))}"
 )
 
-# The four published ablation runs, and the two scaling runs. Groups rather
-# than one list because ablation_fig() draws the whole set it is given: adding
-# a run to RUNS alone would put two more curves on a published figure.
+# The four ablation runs, and the three scaling runs the post plots. Groups
+# rather than one list because ablation_fig() draws the whole set it is given:
+# adding a run to RUNS alone would put three more curves on a published figure.
 ABLATION_RUNS: tuple[str, ...] = ("baseline", "vocab", "params", "both")
-SCALING_RUNS: tuple[str, ...] = ("scaling-v1000", "scaling-v4000")
+SCALING_RUNS: tuple[str, ...] = (
+    "scaling-v1000",
+    "scaling-530k",
+    "scaling-620k",
+)
 
-assert set(ABLATION_RUNS) | set(SCALING_RUNS) == set(RUNS), (
+# Trained, recorded and in neither figure: the scaling post holds the
+# vocabulary fixed, so its V=4000 arm has nothing to be drawn against.
+UNPLOTTED_RUNS: tuple[str, ...] = ("scaling-v4000",)
+
+assert set(ABLATION_RUNS) | set(SCALING_RUNS) | set(UNPLOTTED_RUNS) == set(RUNS), (
     "a run belongs to no figure: "
-    f"{sorted(set(RUNS) - set(ABLATION_RUNS) - set(SCALING_RUNS))}"
+    f"{sorted(set(RUNS) - set(ABLATION_RUNS) - set(SCALING_RUNS) - set(UNPLOTTED_RUNS))}"
 )
 assert not set(ABLATION_RUNS) & set(SCALING_RUNS), (
     f"a run belongs to two figures: {sorted(set(ABLATION_RUNS) & set(SCALING_RUNS))}"
+)
+assert not set(UNPLOTTED_RUNS) & (set(ABLATION_RUNS) | set(SCALING_RUNS)), (
+    f"a run is both plotted and unplotted: "
+    f"{sorted(set(UNPLOTTED_RUNS) & (set(ABLATION_RUNS) | set(SCALING_RUNS)))}"
 )
 
 
@@ -223,7 +237,7 @@ def ablation_fig() -> None:
 
 
 def scaling_fig() -> None:
-    """The two derived configs, which differ in vocabulary alone.
+    """The three V=1000 configs: the one-hour run, then the two larger ones.
 
     A separate file from loss.png, which is published with the baseline curve.
     """
@@ -236,7 +250,7 @@ def main() -> None:
         "--run",
         choices=list(RUNS),
         default=None,
-        help="run to write to figures/loss.png; with no flags at all this is 'baseline'",
+        help="run to write to figures/loss.png; with no flags at all this is 'scaling-620k'",
     )
     parser.add_argument(
         "--ablation",
@@ -246,15 +260,15 @@ def main() -> None:
     parser.add_argument(
         "--scaling",
         action="store_true",
-        help="draw the two derived configs to figures/scaling.png; alone, it writes only that figure",
+        help="draw the three plotted configs to figures/scaling.png; alone, it writes only that figure",
     )
     args = parser.parse_args()
 
     # The single-run curve is the one the post and assets/ reference under the
     # name loss.png, so it always writes there -- and with no flags it is the
-    # baseline, which is the run REPORT.md records. With no flags at all, both
-    # published figures are produced; any flag narrows that to what was asked
-    # for, so naming one figure never silently rewrites another.
+    # run the scaling post ends on, which is the curve it publishes. With no
+    # flags at all, both figures are produced; any flag narrows that to what was
+    # asked for, so naming one figure never silently rewrites another.
     flagged = args.ablation or args.scaling or args.run is not None
     write_loss = args.run is not None or not flagged
     write_ablation = args.ablation or not flagged
@@ -262,7 +276,7 @@ def main() -> None:
 
     os.makedirs(FIGURES_DIR, exist_ok=True)
     if write_loss:
-        loss_fig(args.run or "baseline")
+        loss_fig(args.run or "scaling-620k")
     if write_ablation:
         ablation_fig()
     if write_scaling:

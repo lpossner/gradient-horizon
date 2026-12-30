@@ -106,21 +106,21 @@ def logprob(self, tokens) -> list[float]:
 ```
 
 ## The numbers
-I fit the model on the full TinyStories train split and scored on a fraction of the validation tokens for vocabulary sizes of 1,000 and 4,000. The hyperparameter `lam` is tuned per order on a 10% holdout slice of the train split. The vocabulary sizes, orders, tuned `lam`, and the corresponding cross-entropy and perplexity are shown in the table below.
+I fit the model on the full TinyStories train split and scored on the whole validation split for vocabulary sizes of 1,000 and 4,000. The hyperparameter `lam` is tuned per order on a 10% holdout slice of the train split. The vocabulary sizes, orders, tuned `lam`, and the corresponding cross-entropy and perplexity are shown in the table below.
 
 | vocabulary | order | lam | cross-entropy | perplexity |
 |---|---|---|---|---|
-| 1,000 | 1 | 1.000 | 5.0869 | 161.9 |
-| 1,000 | 2 | 0.999 | 3.2204 | 25.0 |
-| 1,000 | 3 | 0.950 | 2.5822 | 13.2 |
-| 1,000 | 4 | 0.700 | 2.3416 | 10.4 |
-| 4,000 | 1 | 1.000 | 5.5626 | 260.5 |
-| 4,000 | 2 | 0.990 | 3.5213 | 33.8 |
-| 4,000 | 3 | 0.850 | 2.8457 | 17.2 |
-| 4,000 | 4 | 0.700 | 2.6381 | 14.0 |
+| 1,000 | 1 | 1.000 | 5.0931 | 162.9 |
+| 1,000 | 2 | 0.999 | 3.3623 | 28.9 |
+| 1,000 | 3 | 0.950 | 2.7911 | 16.3 |
+| 1,000 | 4 | 0.700 | 2.5819 | 13.2 |
+| 4,000 | 1 | 1.000 | 5.6488 | 284.0 |
+| 4,000 | 2 | 0.990 | 3.7298 | 41.7 |
+| 4,000 | 3 | 0.850 | 3.1230 | 22.7 |
+| 4,000 | 4 | 0.700 | 2.9731 | 19.6 |
 
 ## Closing and next steps
-At order 4 the n-gram model scores 2.3416 cross-entropy and 10.4 perplexity at a vocabulary of 1,000, and 2.6381 and 14.0 at 4,000. I will compare these numbers with the first iteration of the **Femtochat** Transformer in a later post.
+At order 4 the n-gram model scores 2.5819 cross-entropy and 13.2 perplexity at a vocabulary of 1,000, and 2.9731 and 19.6 at 4,000. I will compare these numbers with the first iteration of the **Femtochat** Transformer in a later post.
 
 [shannon-paper]: https://people.math.harvard.edu/~ctm/home/text/others/shannon/entropy/entropy.pdf
 [chen-goodman-paper]: https://arxiv.org/pdf/cmp-lg/9606011

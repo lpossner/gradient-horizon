@@ -2,7 +2,7 @@
 
 A compute budget in FLOPs is not a wall-clock budget, so before anything can be
 derived from a time goal, the machine has to be measured. This file records that
-measurement and the fit it produces, the derivation built on it, and the two runs
+measurement and the fit it produces, the derivation built on it, and the runs
 that test the derivation. It also records the three designs and one calculation
 that were discarded on the way, because a number whose alternatives are invisible
 is a number nobody can check.
@@ -25,9 +25,14 @@ predicts **7.01** nats at this config against a measured **1.8594**, because the
 `A/N^0.34` term alone evaluates to 2.57 and exceeds the total. Only the 20-token
 ratio survives the extrapolation. Do not quote an absolute loss from that fit.
 
-**4. The vocabulary law's direction held.** It put the optimum at ~1,670 with a
-band of 875–3,054, so it called V=1000 the better run, and V=1000 won by **0.1264
-nats**. Bands, not points — the margin confirms a direction, not a location.
+**4. The vocabulary comparison is confounded, and the law behind it does not
+apply.** V=1000 won by 0.1264 nats, but 7.61% of its tokens encode as `<unk>`, so
+part of that margin is information the tokenizer discarded rather than anything
+the model learned — and neither nats/token nor bits per byte can separate the
+two. Separately, the vocabulary law is fitted on BPE tokenizers from V=4K to
+96K, and a word-level tokenizer gives it no compression mechanism to act on: V
+changes how many tokens become `<unk>` and never how many tokens there are. It
+was not the right instrument here, and this run does not test it.
 
 **5. The corpus binds before the budget does.** One hour wanted 58.5M tokens from
 a 42.8M corpus, so the run trained **1.37 epochs**. The single-epoch ceiling is
@@ -39,12 +44,23 @@ validation tokens, so bits per byte ranks them identically to nats/token and no
 conversion is needed. A subword tokenizer reintroduces the moving denominator.
 
 **7. The derived size was never tested.** `N = 2.92M` came from the laws and was
-never compared against a 1.5M or 5M config running the same hour. That is the
-next experiment, and the cheapest one available.
+never compared against a 1.5M or 5M config running the same hour. `scaling-530k`
+is a larger run of the same derivation, not that experiment — it changes the
+corpus as well as the size, so nothing in it isolates `N`. A controlled sweep at
+fixed compute remains the cheapest untried experiment here.
 
 **8. One hour buys an honest run on this machine.** 2.9M parameters, 58.5M tokens,
 58–61 minutes, one command. Anything larger should be assumed to need a different
 machine until the same three steps are repeated on it.
+
+**9. The margin over the count table grows, and the run was data-limited.**
+Beating the n-gram table by 0.648 → 0.723 → 0.875 nats as the models grow is the
+one comparison with no scale term in it. The 620,000-story run's 0.790 is not a
+fourth step in that sequence: it is measured against a bar fitted on its whole
+132.3M tokens, where the three above are measured against the 42.8M cap — the
+same comparison, against the strongest table the project has. And the 5.8M run
+was still improving when its steps ran out, on a corpus it had already seen once
+— so the next gain is more text, not a wider model.
 
 ## The command
 
@@ -228,6 +244,17 @@ the two runs bracket the prediction rather than testing it at a single point. Th
 band is wide enough (875–3,054) that only the 4,000 end is clearly outside it,
 which is what makes the comparison falsifiable at all.
 
+**The derivations above are kept as the record of what was run, not as an
+endorsement of the law's use here.** Two things undermine it. Its mechanism is
+compression — a larger BPE vocabulary turns the same text into fewer tokens —
+and a word-level tokenizer has no such mechanism, so the trade-off being
+optimized does not exist in this setting; γ = 0.83 was fitted on a family of
+tokenizers this one is not in. And the run it "predicted" is confounded, because
+the V=1000 arm is predicting a stream with 7.61% of its tokens erased. The
+direction it called was already known from the ablation, which had found V=1000
+ahead of V=4000 at 1,334,272 parameters, so agreement here is not a test. See
+insight 4.
+
 ### The shape
 
 `pick_shape` searches only width, because depth and head count are the family the
@@ -282,24 +309,28 @@ Everything but the vocabulary is identical: `emb_dim=192`, `n_heads=4`,
 
 | | V=1000 | V=4000 |
 |---|---|---|
-| Parameters | 2,846,208 | 3,422,208 |
+| Parameters | 2,886,144 | 3,462,144 |
 | Final train loss | 2.0272 | 2.1751 |
 | **Final val loss** | **1.8594** | **1.9858** |
 | Best val loss | 1.8590 (step 7000) | 1.9858 (step 7136) |
 | Wall clock | 58.0 min | 61.3 min |
-| Predicted wall clock | 59.2 min | 64.6 min |
+| Predicted wall clock | 59.6 min | 65.0 min |
 | Compute | 9.99e14 FLOPs | 1.20e15 FLOPs |
 
-**The prediction holds.** The vocabulary law put the optimum at ~1,670 tokens
-with a band of 875–3,054, so it called V=1000 the better of the two. V=1000 wins
-by **0.1264 nats**, and the gap narrowed over the run rather than widening
-(0.190 → 0.154 → 0.152 → 0.126 at steps 2000, 3750, 4000 and 6000).
+**V=1000 won, by 0.1264 nats**, and the gap narrowed over the run rather than
+widening (0.190 → 0.154 → 0.152 → 0.126 at steps 2000, 3750, 4000 and 6000).
+The vocabulary law called that direction, but it is not evidence for the law:
+its mechanism is absent at word level, the comparison is confounded by `<unk>`,
+and the ablation had already found the same direction at 1,334,272 parameters.
+See insight 4.
 
-For reference: the n-gram count table scores 2.3416 at V=1000 and 2.6381 at
-V=4000, and the earlier 1,334,272-parameter run finishes at 1.9338. This run
-beats the count table by 0.482 nats and the smaller transformer by 0.074.
+For reference: the n-gram count table scores **2.5819** at V=1000 over the whole
+validation split (2.3416 if scored on only its first 40,000 tokens, which is the
+figure the n-gram post publishes and is not what `get_batch` samples from), and
+the earlier 1,334,272-parameter run finishes at 1.9338. This run beats the count
+table by **0.723** nats and the smaller transformer by 0.074.
 
-### The comparison needs no unit conversion
+### Bits per byte cannot correct this comparison
 
 Bits per byte is the usual fix when comparing losses across vocabularies, because
 a larger BPE vocabulary turns the same text into fewer tokens and the denominator
@@ -309,11 +340,21 @@ and 4,534,219 validation tokens. The text is the same, so the byte count is the
 same, and bits per byte is `loss × tokens / bytes` with both factors fixed. It
 therefore ranks the two runs exactly as nats/token does.
 
-The vocabulary penalty is real and not an artifact of the unit. The arc design
-had pencilled in a section to compute bits per byte and re-read the verdicts in
-it; that section is unnecessary for a word-level tokenizer, which is worth saying
-because the intuition it rests on is sound for the BPE tokenizer a later post
-introduces.
+**That is a limit of the metric, not evidence that the comparison is clean.** A
+word-level vocabulary leaves the token count alone but changes how much of the
+text survives it: at V=1000, 7.61% of train tokens encode as `<unk>`, so the
+model is predicting a lossy stream. Collapsing every rare word onto a single
+symbol is an easier next-token problem than telling those words apart, and it is
+easier by an amount neither nats/token nor bits per byte can see, both being
+per-token measures of a token count that does not move.
+
+So the 0.1264 nats above is part model and part information the tokenizer
+discarded before the model saw it, and these two runs cannot separate the two.
+The arc design had pencilled in a section to compute bits per byte and re-read
+the verdicts in it; that section is unnecessary because the conversion cannot
+reach this confound, not because there is nothing to correct. A later post's BPE
+tokenizer does not reach it either — that moves the denominator, which is a
+third thing again.
 
 ### What the runs cost against what was predicted
 
@@ -321,11 +362,11 @@ Both finished faster than the fit predicted, and the V=4000 run more so:
 
 | | params | measured s/step | predicted |
 |---|---|---|---|
-| V=1000 | 2,846,208 | 0.4877 | 0.498 |
-| V=4000 | 3,422,208 | 0.5150 | 0.543 |
+| V=1000 | 2,886,144 | 0.4877 | 0.501 |
+| V=4000 | 3,462,144 | 0.5150 | 0.546 |
 
 The two runs differ only in embedding size, which is an axis the throughput sweep
-never varied. The fit says the 20% parameter increase should cost 9.0% more per
+never varied. The fit says the 20% parameter increase should cost 8.9% more per
 step; it cost 5.6%. The fit over-predicts the wider-embedding penalty by about
 half, which is the residual-structure problem showing up where it matters, since
 the embedding table *is* the difference between these two runs.
@@ -338,6 +379,177 @@ Both land inside the ±10% the measurement advertised, V=4000 at the edge of it.
 after both runs. The V=4000 run printed `Using cached bins in
 .../input/v4000/tinystories-dataset` and never touched the V=1000 corpus that the
 four published ablation runs are measured on.
+
+## The next size up
+
+```bash
+cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
+FEMTOCHAT_INPUT_DIR="$PWD/femtochat/input/v1000-530k" FEMTOCHAT_MAX_STORIES=530000 \
+  femtochat/.venv/bin/python femtochat/2026-12-28-training-of-femtochat/train.py \
+  --config scaling-530k
+```
+
+Both overrides are load-bearing. The corpus is 25% of the TinyStories train
+split, and building it changes `meta.json`, so `prepare()` would rebuild the
+V=1000 bins in place and the four ablation runs would stop being reproducible.
+It gets its own directory, as V=4000 did.
+
+This one inverts the derivation. The first two runs were given an hour and asked
+for a size; this one fixes the model's width at `d=256` and the corpus at 530,000
+stories, so both the depth and the clock fall out:
+
+| Quantity | Value |
+|---|---|
+| Stories | 530,000 (25.0%) |
+| Tokens, one epoch | 113,312,648 |
+| Steps at 8,192 | 13,849 |
+| Shape | `d=256, L=7, n_heads=4, V=1000` |
+| Parameters | **5,817,600** |
+| Tokens per parameter | 19.48 |
+| Predicted wall clock | 2.68 h |
+| **Actual wall clock** | **2.79 h** (+4.2%) |
+| Final val loss | **1.7068** |
+
+Generation follows from the two fixed choices rather than preceding them. At
+`d=256` the Chinchilla target of 5,672,454 parameters is met by `L=7` and by
+nothing else nearby: `L=6` is 11.4% under and `L=8` 16.5% over. And with the
+corpus setting `D` and the shape setting `N`, the ratio lands at 19.48 rather
+than 20 — the two cannot both be hit exactly at integer depth, and 19.48 is
+close enough not to distort the shape for.
+
+The shape is the shortest extrapolation of the three runs: `d=256` is a width
+the throughput sweep timed, and `head_dim=64` is inside the 24–64 range it
+covered. Only the depth is new. The fit predicted 2.68 h and the run took 2.79,
+which is the third time it has landed within about 5%.
+
+### The margin over the count table grows
+
+The n-gram table is the one comparator that does not depend on which transformer
+read the corpus. It does depend on how much text it was fitted on, and the
+earlier claim here that it did not move was an artifact of a shared cap: every
+fit above is limited to 42,810,972 tokens, the 200,000-story corpus's whole train
+split, which is exactly why 2.5819 and 2.5820 agree. They are one table read
+twice, not one corpus scoring like another.
+
+Fitted on all 132,335,666 tokens of the 620,000-story corpus, uncapped, the same
+table reads **2.5017** at order 4, and its tuned `lam` rises from 0.700 to 0.850
+— more counts, less need to back off onto lower orders:
+
+```bash
+FEMTOCHAT_INPUT_DIR="$PWD/femtochat/input/v1000-620k" femtochat/.venv/bin/python \
+  femtochat/2026-12-24-the-n-gram-baseline/ngram.py --order 4 --sweep
+```
+
+| order | lam | cross-entropy | perplexity |
+|---|---|---|---|
+| 1 | 1.000 | 5.0933 | 162.9 |
+| 2 | 0.999 | 3.3572 | 28.7 |
+| 3 | 0.950 | 2.7550 | 15.7 |
+| 4 | 0.850 | 2.5017 | 12.2 |
+
+So each run is ranked against its own corpus's table, and the bars are not all
+the same number:
+
+| run | parameters | corpus | bar | val/loss | margin |
+|---|---|---|---|---|---|
+| `baseline` | 12,528 | 200k | 2.5819 | 3.8075 | **−1.226** |
+| `params` | 1,334,272 | 200k | 2.5819 | 1.9338 | +0.648 |
+| `scaling-v1000` | 2,886,144 | 200k | 2.5819 | 1.8594 | +0.723 |
+| **`scaling-530k`** | **5,817,600** | **530k** | 2.5820 | **1.7068** | **+0.875** |
+
+The margin grows monotonically. The point is not that the loss fell — 4.4× the
+parameters and 2.65× the tokens make that unsurprising — but that the
+transformer is pulling *away* from a count table fitted on the same text, which
+is the comparison that has no scale term in it. The 12,528-parameter model
+*loses* to that table by 1.23 nats, which is the honest reason the baseline
+needed scaling at all.
+
+### The run was data-limited, not capacity-limited
+
+Improvement per 1,000 steps ran 0.062 over steps 9,000–12,000, then 0.019 over
+12,000–13,848. It was still falling when the cosine decay reached `min_lr`, and
+one epoch is all 530,000 stories contain. A longer run on this corpus would have
+to repeat data, and the next real gain is more text rather than a wider model.
+That is the first evidence in this project about which side of the Chinchilla
+trade-off binds, and it says the 20-token ratio was not badly wrong.
+
+### The corpus was not damaged
+
+`input/tinystories-dataset/meta.json` still reads `max_stories: 200000` after
+the run, and the build wrote to `input/v1000-530k/`. The 530,000-story
+vocabulary shares 995 of its 1,000 words with the 200,000-story one; the five
+that differ (`chocolate`, `fixed`, `rex`, `smooth`, `splash` out, `grab`,
+`mind`, `peter`, `shy`, `village` in) are why the two corpora are
+near-identical rather than identical, and why this run's loss is comparable to
+the runs above while `scaling-v4000`'s is not.
+
+## The run this post ends on
+
+```bash
+cd /Users/lpossner/Projects/lpossner.github.io/gradient-horizon
+FEMTOCHAT_INPUT_DIR="$PWD/femtochat/input/v1000-620k" FEMTOCHAT_MAX_STORIES=620000 \
+  femtochat/.venv/bin/python femtochat/2026-12-28-training-of-femtochat/train.py \
+  --config scaling-620k
+```
+
+Three hours buys 6,172,719 parameters at `d=280, L=6`, whose `head_dim` of 70 is
+outside the 24–64 range the throughput sweep timed. The nearest shape inside it
+is `d=256, L=8`, 6,607,360 parameters: 7.0% over the target, `head_dim=64` as
+measured, and again only the depth is new to the fit.
+
+| Quantity | Value |
+|---|---|
+| Stories | 620,000 (29.2%) |
+| Tokens, one epoch | 132,335,666 |
+| Steps at 8,192 | 16,131 |
+| Shape | `d=256, L=8, n_heads=4, V=1000` |
+| Parameters | **6,607,360** |
+| Tokens trained | **132,145,152** |
+| Tokens per parameter | 20.00 |
+| Predicted wall clock | 3.32 h |
+| **Actual wall clock** | **3.69 h** (+11%) |
+| **Final val loss** | **1.7120** |
+
+132,145,152 of the 132,335,666 tokens an epoch holds is 99.9% of a single pass,
+so the slice is sized right and no story repeats. Tokens per parameter lands at
+20.00 here rather than the 19.48 of the 530,000-story run, because this time the
+token count was the target and the corpus was picked to cover it.
+
+That loss is not the training loop's. `train.py` scores one fixed 8,192-token
+batch, drawn once before the loop, and prints **1.6736**; the whole
+4,534,219-token split reads **1.7120** with a standard error of 0.0009
+(`eval_full_val.py --run scaling-620k`, whose log is
+`output/logs/eval-620k-fullval.log`). Since the seed precedes the draw, every run
+in this file scored the same 64 windows, so run-to-run differences survive that
+offset — but each run's absolute number is about 0.04 nats optimistic, and this
+is the only one measured both ways: the batch reads 0.038 lower than the split,
+which is 1.8× the 0.0208 the batch's own standard error allows.
+
+### The fit is 11% low at this size
+
+The run averaged 0.8231 s/step where the fit says 0.7396, and the shortfall is
+not thermal: throughput *improves* over a long run, the last ten of the 250-step
+windows running 6.0% faster than the first ten. The 530,000-story run drifted
+4.9% the same way. The two one-hour runs came in 2% and 5% *under* the fit and
+this one 11% over, so what the fit is worth near 6.6M parameters is the open
+question — every later budget in this project is derived from it.
+
+### The margin over the count table
+
+`v1000-620k`'s `val.bin` is byte-identical to `v1000-530k`'s, so the two runs are
+scored on the same tokens. They are not scored against the same bar: the
+530,000-story run's is the capped fit, this one's is the fit on all 132,335,666
+tokens of its own corpus.
+
+| run | parameters | corpus | bar | bar fitted on | val/loss | margin |
+|---|---|---|---|---|---|---|
+| `scaling-530k` | 5,817,600 | 530k | 2.5820 | 42,810,972 | 1.7068 | +0.875 |
+| **`scaling-620k`** | **6,607,360** | **620k** | **2.5017** | **132,335,666** | **1.7120** | **+0.790** |
+
+### The corpus was not damaged
+
+`input/tinystories-dataset/meta.json` still reads `max_stories: 200000` after the
+run; the build wrote to `input/v1000-620k/`.
 
 ## Provenance
 
